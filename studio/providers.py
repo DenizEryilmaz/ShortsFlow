@@ -424,6 +424,7 @@ def flux2_klein_image(prompt, negative, output, settings, references=(), on_prog
 
 def generate_image(prompt, negative, output, settings, references=(), on_progress=None, cancel_check=None):
     """Dispatch image generation to the selected local model (FLUX.2 Klein 4B or Qwen Image 2.1)."""
+    unload_lipsync_server()
     if (settings or {}).get('image') == 'flux2-klein-4b':
         return flux2_klein_image(prompt, negative, output, settings, references, on_progress, cancel_check)
     return qwen_image(prompt, negative, output, settings, references, on_progress, cancel_check)
@@ -493,6 +494,7 @@ def _build_ltxv_graph(prompt, negative, settings, first_name, last_name, length,
 
 def ltxv_video(prompt, first, last, duration, output, settings, on_progress=None, cancel_check=None, *, unload_before=True):
     """Fast 8-step local Image-to-Video using ComfyUI native LTX-Video 0.9.8 Distilled FP8."""
+    unload_lipsync_server()
     import os
     from PIL import Image, ImageOps
 
@@ -553,6 +555,7 @@ def ltxv_video(prompt, first, last, duration, output, settings, on_progress=None
 
 def freevideo(prompt, first, last, references, duration, output, settings, on_progress=None, cancel_check=None, *, unload_before=True):
     import os
+    unload_lipsync_server()
     queue = comfy('queue')
     if queue.get('queue_running') or queue.get('queue_pending'):
         raise RuntimeError('ComfyUI başka bir üretim yapıyor. Bu sahnenin görselleri saklandı. İş bitince yeniden deneyin.')
@@ -611,6 +614,19 @@ def movie_duration(path):
         check=True,
     )
     return float(result.stdout)
+
+
+def unload_lipsync_server():
+    """Ask an optional warm-memory external lip-sync daemon to release GPU VRAM before ComfyUI/FreeVideo."""
+    import os
+    url = os.getenv('STUDIO_LIPSYNC_URL', 'http://127.0.0.1:8192').rstrip('/')
+    if not url:
+        return
+    try:
+        with httpx.Client(timeout=3) as client:
+            client.post(f'{url}/unload')
+    except Exception:
+        pass
 
 
 def lipsync_configured() -> bool:
