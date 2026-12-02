@@ -20,6 +20,10 @@ load_dotenv(ROOT / '.env')
 def create_app(data_root: Path | None = None, *, start_background_worker: bool = True) -> FastAPI:
     resolved_data = Path(data_root or os.getenv('STUDIO_DATA_DIR') or (ROOT / 'data')).resolve()
     api_router, store = studio_router(resolved_data)
+    from .config import is_demo_mode
+    if is_demo_mode():
+        from .demo_provider import demo_seed_store
+        demo_seed_store(store)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):

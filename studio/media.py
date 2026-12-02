@@ -216,6 +216,8 @@ def _piper_command() -> list[str]:
 def load_voice(path: str | Path) -> str | Path:
     """Validate and return a Piper ONNX voice path or a Kokoro-82M voice descriptor."""
     text_path = str(path)
+    if text_path.startswith("demo:"):
+        return text_path
     if text_path.startswith("kokoro:"):
         kokoro_dir = Path(__file__).resolve().parents[1] / "models" / "kokoro"
         if not (kokoro_dir / "kokoro-v1.0.onnx").is_file() or not (kokoro_dir / "voices-v1.0.bin").is_file():
@@ -267,7 +269,10 @@ def synthesize(voice: str | Path, text: str, output: Path) -> float:
     voice_ref = load_voice(voice)
     output_path = Path(output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    if isinstance(voice_ref, str) and voice_ref.startswith("kokoro:"):
+    if isinstance(voice_ref, str) and voice_ref.startswith("demo:"):
+        from .demo_provider import demo_synthesize_wav
+        demo_synthesize_wav(cleaned, output_path, voice_id=voice_ref)
+    elif isinstance(voice_ref, str) and voice_ref.startswith("kokoro:"):
         _synthesize_kokoro(voice_ref, cleaned, output_path)
     else:
         cmd = [*_piper_command(), "-m", str(voice_ref), "-f", str(output_path)]

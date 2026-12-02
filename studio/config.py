@@ -60,6 +60,7 @@ class StudioConfig:
     host: str
     port: int
     allow_remote: bool
+    demo_mode: bool
     llm_provider: str
     llm_base_url: str
     llm_model: str
@@ -76,6 +77,7 @@ class StudioConfig:
             "host": self.host,
             "port": self.port,
             "allow_remote": self.allow_remote,
+            "demo_mode": self.demo_mode,
             "llm_provider": self.llm_provider,
             "llm_base_url": self.llm_base_url,
             "llm_model": self.llm_model,
@@ -94,6 +96,7 @@ def get_config() -> StudioConfig:
     host = _env_first("STUDIO_HOST", default=DEFAULT_HOST)
     port = _parse_int(_env_first("STUDIO_PORT", default=str(DEFAULT_PORT)), "STUDIO_PORT", 1, 65535)
     allow_remote = _env_first("STUDIO_ALLOW_REMOTE", default="0").lower() in ("1", "true", "yes")
+    demo_mode = _env_first("STUDIO_DEMO_MODE", default="0").lower() in ("1", "true", "yes")
 
     llm_provider = _env_first("STUDIO_LLM_PROVIDER", "LLM_PROVIDER", default="ollama").lower()
     llm_base_url = _validate_http_url(
@@ -126,6 +129,7 @@ def get_config() -> StudioConfig:
         host=host,
         port=port,
         allow_remote=allow_remote,
+        demo_mode=demo_mode,
         llm_provider=llm_provider,
         llm_base_url=llm_base_url,
         llm_model=llm_model,
@@ -137,6 +141,10 @@ def get_config() -> StudioConfig:
         lipsync_cmd=lipsync_cmd,
         lipsync_url=lipsync_url,
     )
+
+
+def is_demo_mode() -> bool:
+    return _env_first("STUDIO_DEMO_MODE", default="0").lower() in ("1", "true", "yes")
 
 
 def is_loopback_host(host: str) -> bool:

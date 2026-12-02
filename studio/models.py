@@ -234,6 +234,19 @@ def install_voice(voice_id):
 
 
 def catalog():
+    from .config import is_demo_mode
+    if is_demo_mode():
+        return [
+            dict(id='qwen3-vl:8b-instruct', kind='script', name='Demo LLM (GPU gerekmez)', ready=True, demo=True),
+            dict(id='flux2-klein-4b', kind='image', name='Demo Görsel Üretici (CPU)', ready=True, demo=True, capabilities=['text2img', 'references']),
+            dict(id='ltxv-distilled', kind='video', name='Demo Video Motoru (FFmpeg)', ready=True, demo=True, capabilities=['img2vid', 'first-last']),
+            dict(id='freevideo-h3', kind='video', name='Demo Sinematik Video (FFmpeg)', ready=True, demo=True, capabilities=['first_frame']),
+            dict(id='still-motion', kind='video', name='Görsel ve kamera hareketi', ready=True, demo=True, capabilities=['first_frame']),
+            dict(id='tr_TR-dfki-medium', kind='voice', name='Demo Ses · Türkçe', language='tr', engine='demo', ready=True, demo=True),
+            dict(id='kokoro-af_heart', kind='voice', name='Demo Voice · English Female', language='en', engine='demo', ready=True, demo=True),
+            dict(id='kokoro-am_michael', kind='voice', name='Demo Voice · English Male', language='en', engine='demo', ready=True, demo=True),
+            dict(id='ffmpeg', kind='renderer', name='FFmpeg', ready=True, demo=True),
+        ]
     items = []
     try:
         response = httpx.get(f'{llm.base_url()}/models', timeout=3)
@@ -329,6 +342,9 @@ def validate(settings, items=None, kinds=('script', 'image', 'video', 'voice', '
 
 
 def voice_path(identifier):
+    from .config import is_demo_mode
+    if is_demo_mode():
+        return f'demo:{identifier}'
     if identifier in KOKORO_BY_ID:
         if not kokoro_ready():
             raise ValueError('Kokoro-82M ses modeli kurulu değil.')

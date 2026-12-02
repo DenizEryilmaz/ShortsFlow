@@ -141,6 +141,9 @@ def generate_json(
     on_progress: Optional[Callable[[str], None]] = None,
 ) -> Tuple[dict, dict]:
     """Request a structured JSON completion and validate against ``schema``."""
+    if config.is_demo_mode():
+        from .demo_provider import demo_generate_json
+        return demo_generate_json(prompt, schema, model=model, on_progress=on_progress)
     url = f"{base_url()}/chat/completions"
     model = model or model_name()
     messages = [

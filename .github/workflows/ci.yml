@@ -22,12 +22,16 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install FFmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
-      - name: Run pytest suite
+      - name: Run pytest suite (including GPU-free demo E2E)
         run: pytest -v
 
   frontend:

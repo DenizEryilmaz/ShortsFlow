@@ -424,6 +424,10 @@ def flux2_klein_image(prompt, negative, output, settings, references=(), on_prog
 
 def generate_image(prompt, negative, output, settings, references=(), on_progress=None, cancel_check=None):
     """Dispatch image generation to the selected local model (FLUX.2 Klein 4B or Qwen Image 2.1)."""
+    from .config import is_demo_mode
+    if is_demo_mode():
+        from .demo_provider import demo_generate_image
+        return demo_generate_image(prompt, output, settings, on_progress=on_progress)
     unload_lipsync_server()
     if (settings or {}).get('image') == 'flux2-klein-4b':
         return flux2_klein_image(prompt, negative, output, settings, references, on_progress, cancel_check)
@@ -494,6 +498,9 @@ def _build_ltxv_graph(prompt, negative, settings, first_name, last_name, length,
 
 def ltxv_video(prompt, first, last, duration, output, settings, on_progress=None, cancel_check=None, *, unload_before=True):
     """Fast 8-step local Image-to-Video using ComfyUI native LTX-Video 0.9.8 Distilled FP8."""
+    from .config import is_demo_mode
+    if is_demo_mode():
+        return camera_motion_video(first, duration, output, settings, camera_move='push', cancel_check=cancel_check)
     unload_lipsync_server()
     import os
     from PIL import Image, ImageOps
@@ -555,6 +562,9 @@ def ltxv_video(prompt, first, last, duration, output, settings, on_progress=None
 
 def freevideo(prompt, first, last, references, duration, output, settings, on_progress=None, cancel_check=None, *, unload_before=True):
     import os
+    from .config import is_demo_mode
+    if is_demo_mode():
+        return camera_motion_video(first, duration, output, settings, camera_move='pan_right', cancel_check=cancel_check)
     unload_lipsync_server()
     queue = comfy('queue')
     if queue.get('queue_running') or queue.get('queue_pending'):
@@ -689,6 +699,10 @@ def lipsync_video(
     falling back gracefully to subtle portrait camera motion when no external lip-sync binary is configured or no face is detected."""
     import os
     import shlex
+    from .config import is_demo_mode
+
+    if is_demo_mode():
+        return camera_motion_video(first, duration, output, settings, camera_move='static', log_path=log_path, cancel_check=cancel_check)
 
     template = os.getenv('STUDIO_LIPSYNC_CMD', '').strip()
     if template and audio_path and Path(audio_path).is_file():

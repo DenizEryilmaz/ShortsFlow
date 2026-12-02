@@ -8,3 +8,14 @@ requires-python = ">=3.11"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+    "unit: fast deterministic unit tests (no GPU or external services)",
+    "integration: API, SQLite, worker, and mock pipeline tests",
+    "gpu: requires local NVIDIA GPU and downloaded model weights",
+    "external_engine: requires running Ollama/ComfyUI/FreeVideo/Ditto",
+    "slow: longer end-to-end tests",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"

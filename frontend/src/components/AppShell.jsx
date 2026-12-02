@@ -53,8 +53,14 @@ export default function AppShell({ children }) {
         </nav>
 
         <button type="button" className="st-rail-status" onClick={() => navigate('/system')}>
-          <span className={offlineServices.length ? 'st-dot err' : 'st-dot ok'} />
-          <span>{offlineServices.length ? `${offlineServices.length} servis kapalı` : 'GPU & Motorlar hazır'}</span>
+          <span className={system?.demo_mode ? 'st-dot warn' : offlineServices.length ? 'st-dot err' : 'st-dot ok'} />
+          <span>
+            {system?.demo_mode
+              ? 'Demo Modu (GPU’suz)'
+              : offlineServices.length
+                ? `${offlineServices.length} servis kapalı`
+                : 'GPU & Motorlar hazır'}
+          </span>
         </button>
       </aside>
 

@@ -112,8 +112,10 @@ def _worker_alive(data_root: Path) -> bool:
 
 
 def get_system_status(data_root: Path) -> dict:
-    comfy_ok, comfy_msg = _probe_http(f'{COMFY_URL}/system_stats')
-    ollama_ok, ollama_msg = _probe_http(f'{llm.base_url()}/models')
+    from .config import is_demo_mode
+    demo = is_demo_mode()
+    comfy_ok, comfy_msg = (True, 'Demo Modu (GPU gerekmez)') if demo else _probe_http(f'{COMFY_URL}/system_stats')
+    ollama_ok, ollama_msg = (True, 'Demo Modu (GPU gerekmez)') if demo else _probe_http(f'{llm.base_url()}/models')
     ffmpeg_ok = shutil.which('ffmpeg') is not None
     worker_ok = _worker_alive(data_root)
     disk = shutil.disk_usage(data_root)
@@ -122,6 +124,7 @@ def get_system_status(data_root: Path) -> dict:
     assets_bytes = _dir_size_bytes(data_root / 'assets')
 
     return {
+        'demo_mode': demo,
         'services': [
             {
                 'id': 'comfyui',

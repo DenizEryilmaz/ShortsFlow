@@ -273,7 +273,15 @@ def cached_stage(store, job, target, inputs, generate, validate=None):
     tmp_artifact = cache_dir / f'.{key}.{uuid.uuid4().hex}.tmp'
     try:
         shutil.copyfile(target, tmp_artifact)
-        tmp_artifact.replace(cached)
+        for attempt in range(4):
+            try:
+                tmp_artifact.replace(cached)
+                break
+            except PermissionError:
+                if attempt == 3:
+                    raise
+                import time
+                time.sleep(0.05 * (attempt + 1))
         write_json_atomic(
             str(meta_path),
             {
