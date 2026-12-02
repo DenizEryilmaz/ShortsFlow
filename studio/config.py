@@ -71,6 +71,7 @@ class StudioConfig:
     comfy_url: str
     lipsync_cmd: str
     lipsync_url: str
+    scheduler_policy: str = "stage_batching"
 
     def redacted_dict(self) -> dict:
         return {
@@ -78,6 +79,7 @@ class StudioConfig:
             "port": self.port,
             "allow_remote": self.allow_remote,
             "demo_mode": self.demo_mode,
+            "scheduler_policy": self.scheduler_policy,
             "llm_provider": self.llm_provider,
             "llm_base_url": self.llm_base_url,
             "llm_model": self.llm_model,
@@ -124,6 +126,12 @@ def get_config() -> StudioConfig:
     lipsync_cmd = _env_first("STUDIO_LIPSYNC_CMD", default="")
     lipsync_url_raw = _env_first("STUDIO_LIPSYNC_URL", default=DEFAULT_LIPSYNC_URL)
     lipsync_url = _validate_http_url(lipsync_url_raw, "STUDIO_LIPSYNC_URL") if lipsync_url_raw else ""
+    scheduler_policy = _env_first("STUDIO_SCHEDULER_POLICY", default="stage_batching").lower()
+    if scheduler_policy not in ("stage_batching", "sequential", "resource_aware"):
+        raise ValueError(
+            f"Geçersiz STUDIO_SCHEDULER_POLICY='{scheduler_policy}'. "
+            "Desteklenen değerler: stage_batching, sequential, resource_aware."
+        )
 
     return StudioConfig(
         host=host,
@@ -140,6 +148,7 @@ def get_config() -> StudioConfig:
         comfy_url=comfy_url,
         lipsync_cmd=lipsync_cmd,
         lipsync_url=lipsync_url,
+        scheduler_policy=scheduler_policy,
     )
 
 

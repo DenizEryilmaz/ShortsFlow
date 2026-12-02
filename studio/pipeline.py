@@ -264,6 +264,9 @@ def cached_stage(store, job, target, inputs, generate, validate=None):
         cached.unlink(missing_ok=True)
         meta_path.unlink(missing_ok=True)
 
+    # Stale/leftover target on disk MUST be cleared before generate() so a no-op or partial
+    # generator can never commit a stale file under a brand-new input manifest (AUD-SF-003).
+    target.unlink(missing_ok=True)
     generate()
     if not target.is_file() or (validate is not None and not validate(target)):
         raise RuntimeError(f'Üretim aşaması doğrulanamadı · {target.name}')
@@ -299,7 +302,12 @@ def cached_stage(store, job, target, inputs, generate, validate=None):
 
 
 def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    """Streaming SHA-256 digest in 1 MB chunks (AUD-SF-004)."""
+    h = hashlib.sha256()
+    with Path(path).open('rb') as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b''):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def build_character_prompt(data, model_id=None, log=None):
@@ -1108,84 +1116,27 @@ def render(store, job, output, log):
     scenes = script['scenes']
     total = len(scenes)
 
-    # Phase 1: Produce all scene audio & prepare/translate all prompts first (LLM loads/unloads once)
-    prepared = []
-    for index, scene in enumerate(scenes, 1):
-        stem = f'scene-{index:02}'
-        log(f"Faz 1/3 · Ses & prompt · Sahne {index}/{total} · {scene['title']}")
-        _, spoken, voice_id, audio_id = _produce_scene_audio(
-            store, job, project, scene, characters, voices, stem, assets, snapshot, log
-        )
-        scene['audio_asset'] = audio_id
-        prompt, motion_prompt, references, scene = _scene_prompts(store, project, scene, characters, log=log)
-        write_json_atomic(
-            str(output / f'{stem}.prompts.json'),
-            dict(
-                image=prompt,
-                negative=scene['negative_prompt'],
-                motion=motion_prompt,
-                last=scene['end_prompt'],
-                voice=voice_id,
-                narration=scene['narration'],
-            ),
-            ensure_ascii=False,
-            indent=2,
-        )
-        prepared.append({
-            'index': index,
-            'stem': stem,
-            'scene': scene,
-            'spoken': spoken,
-            'prompt': prompt,
-            'motion_prompt': motion_prompt,
-            'references': references,
-            'first': None,
-            'last': None,
-        })
+    from .orchestrator import EpisodeExecutionState, run_episode_with_gpuflow
 
-    # Phase 2: Generate all keyframes back-to-back while the image model stays hot in VRAM.
-    # Skip end-frame generation for camera & dialogue shots (cuts keyframe time in half!).
-    for item in prepared:
-        index, stem, scene = item['index'], item['stem'], item['scene']
-        engine = _resolve_shot_engine(scene, settings, snapshot)
-        item['engine'] = engine
-        log(f"Faz 2/3 · Kareler · Sahne {index}/{total} · {scene['title']}")
-        first, _ = _produce_scene_first(
-            store, job, project, scene, index, item['prompt'], item['references'], stem, assets, snapshot, log
-        )
-        item['first'] = first
-        if engine in ('ltxv-distilled', 'freevideo-h3'):
-            last, _ = _produce_scene_last(
-                store, job, project, scene, index, first, stem, assets, snapshot, log
-            )
-            item['last'] = last
-
-    # Phase 3: Group clips by video engine (camera -> lipsync -> ltxv -> freevideo) to prevent VRAM thrashing
-    engine_order = {'still-motion': 0, 'lipsync': 1, 'ltxv-distilled': 2, 'freevideo-h3': 3}
-    ordered_for_gpu = sorted(prepared, key=lambda x: (engine_order.get(x['engine'], 9), x['index']))
-    timings_by_index = {}
-    last_gpu_engine = None
-    for item in ordered_for_gpu:
-        index, stem, scene, engine = item['index'], item['stem'], item['scene'], item['engine']
-        log(f"Faz 3/3 · Video klip ({engine}) · Sahne {index}/{total} · {scene['title']}")
-        needs_gpu_switch = engine in ('lipsync', 'ltxv-distilled', 'freevideo-h3') and engine != last_gpu_engine
-        video, _ = _produce_scene_clip(
-            store, job, project, scene, index, item['first'], item['last'], item['motion_prompt'],
-            item['references'], stem, assets, output, snapshot, log, unload_before=needs_gpu_switch,
-        )
-        if engine in ('lipsync', 'ltxv-distilled', 'freevideo-h3'):
-            last_gpu_engine = engine
-        timings_by_index[index] = dict(
-            stem=stem,
-            duration=scene['duration'],
-            spoken=item['spoken'],
-            narration=scene['narration'],
-            caption=scene['caption'],
-            source_duration=providers.movie_duration(video),
-        )
-        timings = [timings_by_index[k] for k in sorted(timings_by_index)]
-        write_json_atomic(str(output / 'stages.json'), timings, ensure_ascii=False, indent=2)
-    timings = [timings_by_index[item['index']] for item in prepared]
+    exec_state = EpisodeExecutionState(
+        store=store,
+        job=job,
+        project=project,
+        scenes_by_index={idx: sc for idx, sc in enumerate(scenes, 1)},
+        characters=characters,
+        voices=voices,
+        assets=assets,
+        output=output,
+        snapshot=snapshot,
+        log=log,
+        total_scenes=total,
+        produce_audio=_produce_scene_audio,
+        prepare_prompts=_scene_prompts,
+        produce_first=_produce_scene_first,
+        produce_last=_produce_scene_last,
+        produce_clip=_produce_scene_clip,
+    )
+    timings, sched_report = run_episode_with_gpuflow(exec_state, scenes, _resolve_shot_engine)
     log('Kurgu ve altyazı hazırlanıyor.')
     srt_path = _write_srt(output, timings, sync_captions=bool(settings.get('sync_captions', True)))
     if settings['renderer'] == 'hyperframes':
@@ -1212,6 +1163,15 @@ def render(store, job, output, log):
         'duration': duration,
         'project_file': f'jobs/{job["id"]}/index.html' if settings['renderer'] == 'hyperframes' else None,
         'scenes': timings,
+        'scheduler': {
+            'policy': sched_report.policy,
+            'model_loads': sched_report.model_loads,
+            'model_switches': sched_report.model_switches,
+            'model_unloads': sched_report.model_unloads,
+            'cache_hits': sched_report.cache_hits,
+            'execution_order': sched_report.execution_order,
+            'timeline_order': sched_report.timeline_order,
+        },
     }
 
 

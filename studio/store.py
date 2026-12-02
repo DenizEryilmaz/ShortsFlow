@@ -527,7 +527,7 @@ class Store:
             return row is None or bool(row['cancel_requested']) or row['status'] in ('cancel_requested', 'cancelled')
 
     def recover_interrupted_jobs(self):
-        """Safely recover jobs after worker restart without resurrecting cancelled jobs (SF-005)."""
+        """Safely recover jobs after worker restart without resurrecting cancelled jobs or infinite crash-loops (SF-005, AUD-SF-002)."""
         timestamp = now()
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
@@ -536,9 +536,15 @@ class Store:
                 "WHERE status IN ('running', 'cancel_requested', 'queued', 'waiting_resource', 'retry_wait') AND cancel_requested=1",
                 (timestamp,),
             )
+            # Crash-loop guard (AUD-SF-002): running jobs that already exhausted max_attempts must fail terminally.
+            db.execute(
+                "UPDATE jobs SET status='failed', error='İşçi beklenmedik şekilde birden fazla kez sonlandı (maksimum deneme aşıldı).', error_code='CRASH_LOOP', next_attempt_at=NULL, updated=? "
+                "WHERE status='running' AND cancel_requested=0 AND attempt >= max_attempts",
+                (timestamp,),
+            )
             db.execute(
                 "UPDATE jobs SET status='queued', error=NULL, next_attempt_at=NULL, updated=? "
-                "WHERE status='running' AND cancel_requested=0",
+                "WHERE status='running' AND cancel_requested=0 AND attempt < max_attempts",
                 (timestamp,),
             )
 
@@ -638,18 +644,39 @@ class Store:
             return status
 
     def finish(self, identifier, status, result=None, error=None, error_code=None):
+        """Compare-and-set finalizer honoring terminal state immutability and cancel_requested race (AUD-SF-001)."""
+        timestamp = now()
         with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute(
+                'SELECT status, cancel_requested FROM jobs WHERE id=?',
+                (identifier,),
+            ).fetchone()
+            if not row:
+                return None
+            if row['status'] in ('completed', 'failed', 'cancelled'):
+                return row['status']
+            effective_status = status
+            effective_result = result
+            effective_error = error
+            effective_error_code = error_code
+            if (row['cancel_requested'] or row['status'] == 'cancel_requested') and status == 'completed':
+                effective_status = 'cancelled'
+                effective_result = None
+                effective_error = error or 'Kullanıcı tarafından iptal edildi.'
+                effective_error_code = 'CANCELLED'
             db.execute(
                 'UPDATE jobs SET status=?, result=?, error=?, error_code=?, next_attempt_at=NULL, updated=? WHERE id=?',
                 (
-                    status,
-                    json.dumps(result, ensure_ascii=False) if result else None,
-                    error,
-                    error_code,
-                    now(),
+                    effective_status,
+                    json.dumps(effective_result, ensure_ascii=False) if effective_result else None,
+                    effective_error,
+                    effective_error_code,
+                    timestamp,
                     identifier,
                 ),
             )
+            return effective_status
 
     def event(self, identifier, message):
         with self.connect() as db:

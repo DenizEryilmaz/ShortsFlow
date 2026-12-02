@@ -181,6 +181,7 @@ Edit `.env` to match your local installations:
 | `STUDIO_PIPER_BIN` | `piper` | Optional path to external Piper TTS CLI executable |
 | `STUDIO_LIPSYNC_CMD` | *(empty)* | Optional external lip-sync CLI template with `{image} {audio} {output} {width} {height} {duration}` placeholders; gracefully falls back to subtle portrait motion when unset or when no face is detected |
 | `STUDIO_LIPSYNC_URL` | `http://127.0.0.1:8192` | Optional warm-memory lip-sync HTTP server URL; ShortsFlow calls `POST /unload` before ComfyUI/FreeVideo to free VRAM cleanly |
+| `STUDIO_SCHEDULER_POLICY` | `stage_batching` | Real **[GPUFlow](https://github.com/DenizEryilmaz/GPUFlow) v0.2.0** scheduler policy (`stage_batching`, `sequential`, or `resource_aware`) driving episode renders |
 
 ### 3. Build Frontend & Launch (or Try GPU-Free Demo Mode!)
 
@@ -208,17 +209,17 @@ Open **[http://127.0.0.1:8010](http://127.0.0.1:8010)** in your browser.
 ### 4. Development Mode, Tests & Comparative Benchmarks
 
 ```bash
-# Run backend test suite (36 unit, P0 correctness, runtime scheduler & GPU-free E2E tests)
+# Run backend test suite (43 unit, P0 correctness, GPUFlow integration & GPU-free E2E tests)
 pytest -v
 
-# Run reproducible mock scheduler benchmark (sequential vs stage_batching vs resource_aware)
+# Run reproducible stateful-VRAM mock scheduler benchmark (sequential vs stage_batching vs resource_aware)
 python benchmarks/run.py
 
 # Run frontend with Vite hot reload (proxies /api to :8010)
 cd frontend && npm run dev
 ```
 
-See **[benchmarks/reports/scheduler-comparison.md](./benchmarks/reports/scheduler-comparison.md)** for full mock benchmark results *(300-task hybrid workload: 150 GPU model switches under `sequential` → **3 switches** under `stage_batching` / `resource_aware`; W3 single-scene edit achieves **16/18** stage checkpoint hits)*. Additional technical docs: [Architecture](./docs/architecture.md) · [Security Model](./docs/security.md) · [Baseline Record](./docs/baseline.md).
+See **[benchmarks/reports/scheduler-comparison.md](./benchmarks/reports/scheduler-comparison.md)** for full stateful-VRAM mock benchmark results *(300-task hybrid workload: 150 loads / 149 GPU model switches under `sequential` → **3 loads / 2 switches** under `stage_batching` / `resource_aware`; W3 single-scene edit achieves **16/18** stage checkpoint hits via automatic `parent_result_digests` invalidation)*. Additional technical docs: [Architecture](./docs/architecture.md) · [Security Model](./docs/security.md) · [Baseline Record](./docs/baseline.md).
 
 ---
 
@@ -248,9 +249,11 @@ ShortsFlow/
 │   ├── app.py                  # Standalone FastAPI entrypoint & SPA static serving
 │   ├── routes.py               # REST API + SSE (/api/studio/events/stream)
 │   ├── schema.py               # Pydantic v2 models (Series, Project, Scene, Character)
-│   ├── store.py                # SQLite WAL store, revisions, queue & series migration
+│   ├── store.py                # SQLite WAL store, CAS finalizer, crash-loop guard & queue
 │   ├── worker.py               # Detached background GPU job runner
-│   ├── pipeline.py             # 3-phase batch pipeline, hybrid shots, subtitles, BGM & FFmpeg render
+│   ├── orchestrator.py         # Real GPUFlow v0.2.0 TaskGraph builder & ShortsFlow engine adapter
+│   ├── metrics.py              # ShortsFlow SQLite + GPUFlow Prometheus metrics exporter
+│   ├── pipeline.py             # GPUFlow-backed episode pipeline, hybrid shots, subtitles, BGM & FFmpeg render
 │   ├── providers.py            # ComfyUI, FreeVideo, Lip-Sync CLI, FFmpeg & VRAM lifecycle adapters
 │   ├── llm.py                  # OpenAI-compatible structured JSON LLM client
 │   ├── media.py                # Out-of-process Kokoro-82M / Piper TTS, BGM synth & 10 style presets
@@ -264,7 +267,7 @@ ShortsFlow/
 │       ├── pages/              # Home, SeriesList, SeriesHub, EpisodeWorkspace,
 │       │                       # Wizard, Library, Assets, System
 │       └── styles/studio.css   # Unified dark-studio design system
-├── tests/                      # Automated backend test suite (23 pytest tests)
+├── tests/                      # Automated backend test suite (43 pytest tests)
 ├── docs/screenshots/           # README preview screenshots
 ├── .env.example                # Environment configuration template
 ├── requirements.txt            # Core Apache/MIT/BSD Python dependencies
@@ -304,9 +307,10 @@ This repository **does not include or redistribute** any third-party engines, AI
 - [x] 3-phase batch-by-stage GPU pipeline & hybrid per-shot engine (`dialogue / action / camera / hero`)
 - [x] External lip-sync CLI & warm-server VRAM handoff (`Ditto / MuseTalk / LivePortrait`)
 - [x] Subtitle-free cinema mode (`caption_style: "none"`) & automatic shot-duration expansion
+- [x] Real **[GPUFlow v0.2.0](https://github.com/DenizEryilmaz/GPUFlow)** DAG orchestration & GPU-free Docker Compose Demo profile (`docker compose --profile demo up --build`)
 - [ ] Full English / Turkish UI locale switcher (currently UI defaults to Turkish with multilingual content output)
 - [ ] Optional cloud video API adapters (for users who want photorealistic long-form drama beyond 8 GB local VRAM)
-- [ ] Optional Docker Compose setup for Linux GPU hosts
+- [ ] Optional NVIDIA GPU passthrough profile in Docker Compose for Linux GPU hosts
 - [ ] Scene-level timeline waveform scrubbing & custom subtitle font/position controls
 
 ---

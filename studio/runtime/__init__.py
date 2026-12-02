@@ -1,57 +1,50 @@
-"""ShortsFlow modular runtime: state machine, checkpoints, resources, DAG, scheduler & telemetry."""
-from .checkpoints import StageCheckpointStore
-from .graph import GraphValidationError, TaskGraph, TaskSpec
-from .resources import (
+"""Thin compatibility re-export shim over standalone GPUFlow >= 0.2.0 (AUD-X-002).
+
+All DAG orchestration, resource management, admission planning, checkpointing, and
+telemetry live exclusively in the standalone ``gpuflow`` package. ShortsFlow-specific
+Prometheus exposition lives in ``studio.metrics``.
+"""
+from gpuflow import (  # noqa: F401
+    ALLOWED_TRANSITIONS,
+    AdmissionOutcome,
+    AdmissionPlan,
+    ArtifactRef,
+    AutoSystemProbe,
     CpuOnlyProbe,
+    EngineAdapter,
+    ErrorCategory,
+    EventSink,
+    ExecutionContext,
+    ExecutionReport,
+    ExecutionRunner,
+    GraphValidationError,
+    InvalidTransitionError,
+    JobState,
+    MockEngineAdapter,
     MockResourceProbe,
     ModelResidency,
     ModelSpec,
     NvidiaSmiProbe,
+    ResourceAwarePolicy,
     ResourceManager,
     ResourceSnapshot,
     ResourceSpec,
-)
-from .scheduler import (
-    EngineAdapter,
-    ExecutionReport,
-    ExecutionRunner,
-    MockEngineAdapter,
-    ResourceAwarePolicy,
     SchedulerDecision,
     SchedulerPolicy,
     SequentialPolicy,
     StageBatchingPolicy,
+    StageCheckpointStore,
+    StatefulFakeProbe,
+    TaskGraph,
+    TaskResult,
+    TaskSpec,
+    TaskTelemetryEvent,
+    TelemetryRecorder,
+    assert_transition,
+    file_sha256,
+    manifest_digest,
+    read_system_ram_mb,
+    task_manifest_sha,
 )
-from .states import ALLOWED_TRANSITIONS, ErrorCategory, InvalidTransitionError, JobState, assert_transition
-from .telemetry import TelemetryRecorder, render_prometheus_metrics
 
-__all__ = [
-    "ALLOWED_TRANSITIONS",
-    "CpuOnlyProbe",
-    "EngineAdapter",
-    "ErrorCategory",
-    "ExecutionReport",
-    "ExecutionRunner",
-    "GraphValidationError",
-    "InvalidTransitionError",
-    "JobState",
-    "MockEngineAdapter",
-    "MockResourceProbe",
-    "ModelResidency",
-    "ModelSpec",
-    "NvidiaSmiProbe",
-    "ResourceAwarePolicy",
-    "ResourceManager",
-    "ResourceSnapshot",
-    "ResourceSpec",
-    "SchedulerDecision",
-    "SchedulerPolicy",
-    "SequentialPolicy",
-    "StageBatchingPolicy",
-    "StageCheckpointStore",
-    "TaskGraph",
-    "TaskSpec",
-    "TelemetryRecorder",
-    "assert_transition",
-    "render_prometheus_metrics",
-]
+from ..metrics import GLOBAL_METRICS_SINK, RuntimeMetricsSink, render_prometheus_metrics  # noqa: F401
