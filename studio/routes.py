@@ -586,6 +586,15 @@ def router(data_root, owner_id=None):
         await owner(request)
         return await asyncio.to_thread(system_info.get_system_status, store.root)
 
+    @api.get('/metrics')
+    async def prometheus_metrics(request: Request):
+        from fastapi.responses import PlainTextResponse
+        from .runtime.telemetry import render_prometheus_metrics
+
+        await owner(request)
+        text = await asyncio.to_thread(render_prometheus_metrics, store, store.root)
+        return PlainTextResponse(text, media_type='text/plain; version=0.0.4; charset=utf-8')
+
     @api.post('/system/cache/clear')
     async def clear_system_cache(request: Request):
         await owner(request)
