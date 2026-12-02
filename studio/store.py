@@ -1,14 +1,20 @@
-"""Owner-scoped documents and durable job snapshots in SQLite."""
+"""Owner-scoped documents and durable job snapshots in SQLite (WAL + schema migrations)."""
 import json
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+SCHEMA_VERSION = 2
 
 
 def now():
     return datetime.now(timezone.utc).isoformat()
+
+
+def future_iso(seconds: float) -> str:
+    return (datetime.now(timezone.utc) + timedelta(seconds=max(0.0, float(seconds)))).isoformat()
 
 
 class Conflict(ValueError):
@@ -20,7 +26,14 @@ class Store:
         self.root = Path(root).resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         self.path = self.root / 'studio.sqlite3'
+        self.journal_mode = 'delete'
         with self.connect() as db:
+            try:
+                mode_row = db.execute('PRAGMA journal_mode=WAL').fetchone()
+                self.journal_mode = str(mode_row[0]).lower() if mode_row else 'delete'
+                db.execute('PRAGMA synchronous=NORMAL')
+            except sqlite3.OperationalError:
+                self.journal_mode = 'delete'
             db.executescript('''
                 CREATE TABLE IF NOT EXISTS documents (
                     id TEXT PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL,
@@ -35,7 +48,12 @@ class Store:
                 CREATE TABLE IF NOT EXISTS jobs (
                     id TEXT PRIMARY KEY, owner TEXT NOT NULL, project_id TEXT,
                     kind TEXT NOT NULL, status TEXT NOT NULL, snapshot TEXT NOT NULL,
-                    result TEXT, error TEXT, created TEXT NOT NULL, updated TEXT NOT NULL
+                    result TEXT, error TEXT, created TEXT NOT NULL, updated TEXT NOT NULL,
+                    attempt INTEGER NOT NULL DEFAULT 0,
+                    max_attempts INTEGER NOT NULL DEFAULT 3,
+                    next_attempt_at TEXT,
+                    cancel_requested INTEGER NOT NULL DEFAULT 0,
+                    error_code TEXT
                 );
                 CREATE INDEX IF NOT EXISTS studio_jobs ON jobs(owner, created);
                 CREATE TABLE IF NOT EXISTS events (
@@ -43,6 +61,41 @@ class Store:
                     created TEXT NOT NULL, message TEXT NOT NULL
                 );
             ''')
+            self._migrate(db)
+
+    def _migrate(self, db):
+        current_ver = db.execute('PRAGMA user_version').fetchone()[0]
+        if current_ver < 2:
+            existing_cols = {row['name'] for row in db.execute('PRAGMA table_info(jobs)').fetchall()}
+            migrations = [
+                ('attempt', 'INTEGER NOT NULL DEFAULT 0'),
+                ('max_attempts', 'INTEGER NOT NULL DEFAULT 3'),
+                ('next_attempt_at', 'TEXT'),
+                ('cancel_requested', 'INTEGER NOT NULL DEFAULT 0'),
+                ('error_code', 'TEXT'),
+            ]
+            for col_name, col_def in migrations:
+                if col_name not in existing_cols:
+                    db.execute(f'ALTER TABLE jobs ADD COLUMN {col_name} {col_def}')
+            # Convert any legacy __CANCEL_REQUESTED__ sentinels to explicit cancel_requested flag
+            db.execute(
+                "UPDATE jobs SET cancel_requested=1, status='cancel_requested' "
+                "WHERE status='running' AND error='__CANCEL_REQUESTED__'"
+            )
+            db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
+
+    def backup_to(self, destination):
+        """Create a consistent WAL-safe online snapshot of the SQLite database."""
+        dest_path = Path(destination).resolve()
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        src = sqlite3.connect(self.path, timeout=30)
+        dst = sqlite3.connect(dest_path, timeout=30)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+        return dest_path
 
     @contextmanager
     def connect(self):
@@ -50,6 +103,7 @@ class Store:
         db.row_factory = sqlite3.Row
         try:
             db.execute('PRAGMA foreign_keys=ON')
+            db.execute('PRAGMA busy_timeout=30000')
             yield db
             db.commit()
         except BaseException:
@@ -271,18 +325,26 @@ class Store:
             row = db.execute('SELECT * FROM jobs WHERE id=? AND owner=?', (identifier, owner)).fetchone()
             if not row:
                 raise LookupError('Üretim bulunamadı.')
-            if row['status'] == 'running':
+            if row['status'] in ('running', 'cancel_requested'):
                 raise Conflict('Çalışmakta olan üretim silinemez.')
             db.execute('DELETE FROM events WHERE job_id=?', (identifier,))
             db.execute('DELETE FROM jobs WHERE id=? AND owner=?', (identifier, owner))
 
-    def submit(self, owner, kind, snapshot, project_id=None):
+    def submit(self, owner, kind, snapshot, project_id=None, *, max_attempts=3):
         identifier = str(uuid.uuid4())
         timestamp = now()
         with self.connect() as db:
-            db.execute('INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?,?,?)',
-                       (identifier, owner, project_id, kind, 'queued', json.dumps(snapshot, ensure_ascii=False),
-                        None, None, timestamp, timestamp))
+            db.execute(
+                '''INSERT INTO jobs(
+                    id, owner, project_id, kind, status, snapshot, result, error, created, updated,
+                    attempt, max_attempts, next_attempt_at, cancel_requested, error_code
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)''',
+                (
+                    identifier, owner, project_id, kind, 'queued',
+                    json.dumps(snapshot, ensure_ascii=False), None, None, timestamp, timestamp,
+                    0, max(1, int(max_attempts)), None, 0, None,
+                ),
+            )
         return self.job(owner, identifier)
 
     def job(self, owner, identifier):
@@ -437,18 +499,18 @@ class Store:
             if not row:
                 raise LookupError('Üretim bulunamadı.')
             timestamp = now()
-            if row['status'] == 'queued':
+            if row['status'] in ('queued', 'waiting_resource', 'retry_wait'):
                 db.execute(
-                    "UPDATE jobs SET status='failed', error=?, updated=? WHERE id=? AND owner=?",
+                    "UPDATE jobs SET status='cancelled', cancel_requested=1, error=?, error_code='CANCELLED', next_attempt_at=NULL, updated=? WHERE id=? AND owner=?",
                     ('Kullanıcı tarafından iptal edildi.', timestamp, identifier, owner),
                 )
                 db.execute(
                     'INSERT INTO events(job_id,created,message) VALUES(?,?,?)',
                     (identifier, timestamp, 'Üretim iptal edildi.'),
                 )
-            elif row['status'] == 'running':
+            elif row['status'] in ('running', 'cancel_requested'):
                 db.execute(
-                    "UPDATE jobs SET error='__CANCEL_REQUESTED__', updated=? WHERE id=? AND owner=?",
+                    "UPDATE jobs SET status='cancel_requested', cancel_requested=1, updated=? WHERE id=? AND owner=?",
                     (timestamp, identifier, owner),
                 )
                 db.execute(
@@ -461,13 +523,29 @@ class Store:
 
     def is_cancelled(self, identifier):
         with self.connect() as db:
-            row = db.execute('SELECT status, error FROM jobs WHERE id=?', (identifier,)).fetchone()
-            return row is None or row['error'] == '__CANCEL_REQUESTED__'
+            row = db.execute('SELECT status, cancel_requested FROM jobs WHERE id=?', (identifier,)).fetchone()
+            return row is None or bool(row['cancel_requested']) or row['status'] in ('cancel_requested', 'cancelled')
+
+    def recover_interrupted_jobs(self):
+        """Safely recover jobs after worker restart without resurrecting cancelled jobs (SF-005)."""
+        timestamp = now()
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute(
+                "UPDATE jobs SET status='cancelled', error='Kullanıcı tarafından iptal edildi.', error_code='CANCELLED', next_attempt_at=NULL, updated=? "
+                "WHERE status IN ('running', 'cancel_requested', 'queued', 'waiting_resource', 'retry_wait') AND cancel_requested=1",
+                (timestamp,),
+            )
+            db.execute(
+                "UPDATE jobs SET status='queued', error=NULL, next_attempt_at=NULL, updated=? "
+                "WHERE status='running' AND cancel_requested=0",
+                (timestamp,),
+            )
 
     def find_active_job(self, owner, project_id, kind, scene_id=None):
         with self.connect() as db:
             rows = db.execute(
-                "SELECT id,snapshot FROM jobs WHERE owner=? AND project_id=? AND kind=? AND status IN ('queued','running') ORDER BY created DESC",
+                "SELECT id,snapshot FROM jobs WHERE owner=? AND project_id=? AND kind=? AND status IN ('queued','running','waiting_resource','retry_wait','cancel_requested') ORDER BY created DESC",
                 (owner, project_id, kind),
             ).fetchall()
             for row in rows:
@@ -481,7 +559,7 @@ class Store:
             row = db.execute(
                 '''SELECT id,project_id,kind,status,snapshot,created,updated,
                           (SELECT message FROM events WHERE job_id=jobs.id ORDER BY id DESC LIMIT 1) AS latest_event
-                   FROM jobs WHERE owner=? AND status='running' ORDER BY updated DESC LIMIT 1''',
+                   FROM jobs WHERE owner=? AND status IN ('running','cancel_requested') ORDER BY updated DESC LIMIT 1''',
                 (owner,),
             ).fetchone()
             if not row:
@@ -507,19 +585,71 @@ class Store:
             }
 
     def claim(self):
+        current = now()
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
-            row = db.execute("SELECT * FROM jobs WHERE status='queued' ORDER BY created LIMIT 1").fetchone()
+            row = db.execute(
+                '''SELECT * FROM jobs
+                   WHERE status IN ('queued', 'waiting_resource', 'retry_wait')
+                     AND cancel_requested = 0
+                     AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+                   ORDER BY created LIMIT 1''',
+                (current,),
+            ).fetchone()
             if not row:
                 return None
-            db.execute("UPDATE jobs SET status='running',updated=? WHERE id=?", (now(), row['id']))
+            db.execute(
+                "UPDATE jobs SET status='running', attempt=attempt+1, next_attempt_at=NULL, updated=? WHERE id=?",
+                (current, row['id']),
+            )
             identifier, owner = row['id'], row['owner']
         return self.job(owner, identifier)
 
-    def finish(self, identifier, status, result=None, error=None):
+    def requeue_for_retry(self, identifier, status, error, error_code, delay_seconds=20):
+        """Defer a job for retry with backoff, or transition to terminal failed once budget is exhausted (SF-004)."""
+        timestamp = now()
         with self.connect() as db:
-            db.execute('UPDATE jobs SET status=?,result=?,error=?,updated=? WHERE id=?',
-                       (status, json.dumps(result, ensure_ascii=False) if result else None, error, now(), identifier))
+            db.execute('BEGIN IMMEDIATE')
+            row = db.execute(
+                'SELECT attempt, max_attempts, cancel_requested FROM jobs WHERE id=?',
+                (identifier,),
+            ).fetchone()
+            if not row:
+                return 'failed'
+            if row['cancel_requested']:
+                db.execute(
+                    "UPDATE jobs SET status='cancelled', error='Kullanıcı tarafından iptal edildi.', error_code='CANCELLED', next_attempt_at=NULL, updated=? WHERE id=?",
+                    (timestamp, identifier),
+                )
+                return 'cancelled'
+            attempts = int(row['attempt'] or 0)
+            max_attempts = max(1, int(row['max_attempts'] or 3))
+            if attempts >= max_attempts:
+                db.execute(
+                    "UPDATE jobs SET status='failed', error=?, error_code=?, next_attempt_at=NULL, updated=? WHERE id=?",
+                    (str(error)[-4000:], error_code, timestamp, identifier),
+                )
+                return 'failed'
+            next_at = future_iso(delay_seconds)
+            db.execute(
+                "UPDATE jobs SET status=?, error=?, error_code=?, next_attempt_at=?, updated=? WHERE id=?",
+                (status, str(error)[-4000:], error_code, next_at, timestamp, identifier),
+            )
+            return status
+
+    def finish(self, identifier, status, result=None, error=None, error_code=None):
+        with self.connect() as db:
+            db.execute(
+                'UPDATE jobs SET status=?, result=?, error=?, error_code=?, next_attempt_at=NULL, updated=? WHERE id=?',
+                (
+                    status,
+                    json.dumps(result, ensure_ascii=False) if result else None,
+                    error,
+                    error_code,
+                    now(),
+                    identifier,
+                ),
+            )
 
     def event(self, identifier, message):
         with self.connect() as db:

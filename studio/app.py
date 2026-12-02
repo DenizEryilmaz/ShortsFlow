@@ -60,6 +60,12 @@ app = create_app()
 
 
 if __name__ == '__main__':
-    host = os.getenv('STUDIO_HOST', '127.0.0.1')
-    port = int(os.getenv('STUDIO_PORT', '8010'))
-    uvicorn.run('studio.app:app', host=host, port=port, reload=False)
+    from .config import get_config, is_loopback_host, validate_bind_host
+    cfg = get_config()
+    host = validate_bind_host()
+    if not is_loopback_host(host):
+        print(
+            f"[WARNING] ShortsFlow non-loopback adrese bağlanıyor ({host}:{cfg.port}). "
+            "Yerleşik kimlik doğrulama yoktur; yalnızca güvenilir ağ veya ters vekil arkasında kullanın."
+        )
+    uvicorn.run('studio.app:app', host=host, port=cfg.port, reload=False)

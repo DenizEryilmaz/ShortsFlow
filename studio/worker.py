@@ -42,8 +42,8 @@ def work(root):
         lock.close()
         return
     # Holding the OS lock proves no other studio worker can own these jobs.
-    with store.connect() as db:
-        db.execute("UPDATE jobs SET status='queued',error=NULL WHERE status='running'")
+    # Recover interrupted jobs while preserving any persistent cancellation requests (SF-005).
+    store.recover_interrupted_jobs()
     from .pipeline import execute
     from .providers import JobCancelled, ResourceWait
     try:
@@ -57,14 +57,34 @@ def work(root):
                 store.finish(job['id'], 'completed', result)
                 store.event(job['id'], 'Tamamlandı.')
             except JobCancelled:
-                store.finish(job['id'], 'failed', error='Kullanıcı tarafından iptal edildi.')
+                store.finish(
+                    job['id'],
+                    'cancelled',
+                    error='Kullanıcı tarafından iptal edildi.',
+                    error_code='CANCELLED',
+                )
                 store.event(job['id'], 'Üretim iptal edildi.')
             except ResourceWait as error:
-                store.finish(job['id'], 'queued', error=str(error))
-                store.event(job['id'], str(error))
-                time.sleep(20)
+                attempt = int(job.get('attempt') or 1)
+                delay = min(180, 20 * (2 ** max(0, attempt - 1)))
+                next_status = store.requeue_for_retry(
+                    job['id'],
+                    'waiting_resource',
+                    str(error),
+                    'RESOURCE_WAIT',
+                    delay_seconds=delay,
+                )
+                if next_status == 'failed':
+                    store.event(job['id'], f'Kaynak bekleme sınırı aşıldı: {error}')
+                else:
+                    store.event(job['id'], f'{error} ({delay} sn sonra yeniden denenecek)')
             except Exception as error:
-                store.finish(job['id'], 'failed', error=str(error)[-4000:])
+                store.finish(
+                    job['id'],
+                    'failed',
+                    error=str(error)[-4000:],
+                    error_code=type(error).__name__,
+                )
                 store.event(job['id'], str(error)[-2000:])
     finally:
         lock.close()

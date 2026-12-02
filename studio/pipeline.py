@@ -222,24 +222,71 @@ def validate_media(path):
         return False
 
 
+CACHE_SCHEMA_VERSION = 2
+
+
 def cached_stage(store, job, target, inputs, generate, validate=None):
-    """Reuse only artifacts generated from the same complete stage inputs."""
-    key = hashlib.sha256(json.dumps(inputs, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    """Reuse only artifacts whose digest matches the canonical input manifest (SF-003)."""
+    manifest_payload = {'schema_version': CACHE_SCHEMA_VERSION, 'inputs': inputs}
+    key = hashlib.sha256(json.dumps(manifest_payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     owner_key = hashlib.sha256(job['owner'].encode()).hexdigest()[:20]
-    cached = store.root / 'cache' / owner_key / f'{key}{target.suffix}'
-    if target.is_file() and (validate is None or validate(target)):
-        return False
-    if cached.is_file() and (validate is None or validate(cached)):
-        shutil.copyfile(cached, target)
-        store.event(job['id'], f'Korunan aşama kullanıldı · {target.name}')
-        return False
+    cache_dir = store.root / 'cache' / owner_key
+    cached = cache_dir / f'{key}{target.suffix}'
+    meta_path = cache_dir / f'{key}.meta.json'
+
+    expected_sha = None
+    if meta_path.is_file():
+        try:
+            meta = json.loads(meta_path.read_text(encoding='utf-8'))
+            if meta.get('key') == key and meta.get('schema_version') == CACHE_SCHEMA_VERSION:
+                expected_sha = meta.get('artifact_sha256')
+        except (OSError, ValueError):
+            meta_path.unlink(missing_ok=True)
+
+    # Existing target on disk is only a valid hit if its digest matches this exact input manifest
+    if expected_sha and target.is_file() and (validate is None or validate(target)):
+        try:
+            if digest(target) == expected_sha:
+                return False
+        except OSError:
+            pass
+
+    # Cached artifact is only a valid hit if its digest matches the sidecar manifest
+    if expected_sha and cached.is_file() and (validate is None or validate(cached)):
+        try:
+            if digest(cached) == expected_sha:
+                shutil.copyfile(cached, target)
+                store.event(job['id'], f'Korunan aşama kullanıldı · {target.name}')
+                return False
+        except OSError:
+            pass
+        # Corrupted or stale cache entry -> remove cleanly before regenerating
+        cached.unlink(missing_ok=True)
+        meta_path.unlink(missing_ok=True)
+
     generate()
     if not target.is_file() or (validate is not None and not validate(target)):
         raise RuntimeError(f'Üretim aşaması doğrulanamadı · {target.name}')
-    cached.parent.mkdir(parents=True, exist_ok=True)
-    temporary = cached.with_suffix('.tmp')
-    shutil.copyfile(target, temporary)
-    temporary.replace(cached)
+
+    artifact_sha = digest(target)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tmp_artifact = cache_dir / f'.{key}.{uuid.uuid4().hex}.tmp'
+    try:
+        shutil.copyfile(target, tmp_artifact)
+        tmp_artifact.replace(cached)
+        write_json_atomic(
+            str(meta_path),
+            {
+                'key': key,
+                'schema_version': CACHE_SCHEMA_VERSION,
+                'owner_hash': owner_key,
+                'artifact_sha256': artifact_sha,
+                'suffix': target.suffix,
+            },
+            ensure_ascii=False,
+        )
+    finally:
+        tmp_artifact.unlink(missing_ok=True)
     return True
 
 

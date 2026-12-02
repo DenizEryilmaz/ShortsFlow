@@ -1,0 +1,56 @@
+id: hybrid_episode
+name: Hybrid 20s 480p Multi-Engine Scene (Baseline Workload W2)
+license: Apache-2.0
+style: realistic_35mm
+aspect_ratio: "16:9-480p"
+resolution: [832, 480]
+seed: 4202
+duration_seconds: 20
+language: en
+caption_style: none
+engines:
+  image: flux2-klein-4b
+  video: ltxv-distilled
+  voice: kokoro-am_michael
+  renderer: ffmpeg
+scenes:
+  - id: shot-01
+    title: Rainy Pier Establishing
+    scene_group: Scene 1 · Harbor Pier
+    duration: 5
+    shot_mode: camera
+    camera_move: pan_right
+    narration: Midnight passed an hour ago, and the harbor pier was completely empty.
+    visual_prompt: Wide 35mm cinema establishing still of rainy night harbor pier, wet cobblestones reflecting warm amber lamps
+    end_prompt: ""
+    motion_prompt: Slow cinematic pan across the empty rainy pier
+  - id: shot-02
+    title: Detective Close-Up
+    scene_group: Scene 1 · Harbor Pier
+    duration: 5
+    shot_mode: dialogue
+    camera_move: static
+    narration: This case does not end tonight, and both of us know it.
+    visual_prompt: Front-facing 35mm medium close-up of a weathered detective in a charcoal trench coat under warm streetlamp bokeh
+    end_prompt: ""
+    motion_prompt: Natural subtle head motion and speech
+  - id: shot-03
+    title: Warehouse Walk
+    scene_group: Scene 1 · Harbor Pier
+    duration: 5
+    shot_mode: action
+    camera_move: tracking
+    narration: Distant footsteps stopped right outside the rusted warehouse door.
+    visual_prompt: Medium 35mm film shot of detective walking along wet harbor cobblestones toward a dim warehouse door
+    end_prompt: Detective reaching the heavy metal warehouse doorway with warm light spilling out
+    motion_prompt: Smooth tracking shot following the detective walking through falling rain
+  - id: shot-04
+    title: Final Warning
+    scene_group: Scene 1 · Harbor Pier
+    duration: 5
+    shot_mode: dialogue
+    camera_move: static
+    narration: Whoever is inside, there is nowhere left to hide.
+    visual_prompt: Front-facing dramatic 35mm close-up of detective outside dimly lit warehouse door looking ahead
+    end_prompt: ""
+    motion_prompt: Natural subtle breathing and spoken delivery

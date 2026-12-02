@@ -958,11 +958,11 @@ def router(data_root, owner_id=None):
             raise HTTPException(404, 'Üretim bulunamadı.')
         with store.connect() as db:
             changed = db.execute(
-                "UPDATE jobs SET status='queued',error=NULL WHERE id=? AND owner=? AND status='failed'",
+                "UPDATE jobs SET status='queued', error=NULL, error_code=NULL, attempt=0, next_attempt_at=NULL, cancel_requested=0 WHERE id=? AND owner=? AND status IN ('failed', 'cancelled')",
                 (identifier, user),
             ).rowcount
         if not changed:
-            raise HTTPException(409, 'Yalnızca başarısız üretim yeniden denenebilir.')
+            raise HTTPException(409, 'Yalnızca başarısız veya iptal edilmiş üretim yeniden denenebilir.')
         start(store.root)
         return store.job(user, identifier)
 

@@ -376,7 +376,7 @@ def test_styles_voices_cancel_and_scene_rewrite(client, monkeypatch):
     ).json()
     cancelled = client.post(f'/api/studio/jobs/{queued["id"]}/cancel')
     assert cancelled.status_code == 200
-    assert cancelled.json()['status'] == 'failed'
+    assert cancelled.json()['status'] == 'cancelled'
 
     # Now run scene_rewrite cleanly
     monkeypatch.setattr(pipeline.providers, 'release_script_model', lambda _m: None)

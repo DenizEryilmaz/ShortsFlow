@@ -1,0 +1,64 @@
+id: short_single_engine
+name: Stylized 30s Single-Engine Short (Baseline Workload W1)
+license: Apache-2.0
+style: clay_stopmotion
+aspect_ratio: "9:16"
+resolution: [720, 1280]
+seed: 4201
+duration_seconds: 30
+language: en
+caption_style: shorts
+engines:
+  image: flux2-klein-4b
+  video: freevideo-h3
+  voice: kokoro-am_michael
+  renderer: ffmpeg
+scenes:
+  - id: scene-01
+    title: Morning Oven
+    duration: 5
+    shot_mode: auto
+    narration: Every dawn, the tiny brass oven wakes up before the whole village.
+    visual_prompt: Cozy clay stop-motion bakery kitchen at sunrise, warm amber oven glow, miniature loaves rising
+    end_prompt: Golden steam rising gently from the tiny brass oven door
+    motion_prompt: Slow smooth push-in toward the glowing clay oven
+  - id: scene-02
+    title: Flour Cloud
+    duration: 5
+    shot_mode: auto
+    narration: A single sneeze sends a snowy cloud of flour across the wooden table.
+    visual_prompt: Playful clay baker figurine dusting flour over a miniature wooden rolling board
+    end_prompt: Soft cloud of flour settling across tiny clay pastries
+    motion_prompt: Gentle camera pan following the floating flour dust
+  - id: scene-03
+    title: Clockwork Chime
+    duration: 5
+    shot_mode: auto
+    narration: At seven sharp, the brass cuckoo bell rings and the shutters fly open.
+    visual_prompt: Ornate miniature brass clock mounted on a warm terracotta bakery wall
+    end_prompt: Tiny wooden shutters swinging wide to let bright morning sunlight stream in
+    motion_prompt: Smooth tilt-up toward the chiming brass clock
+  - id: scene-04
+    title: First Customer
+    duration: 5
+    shot_mode: auto
+    narration: The warm scent of cinnamon rolls drifts down the cobblestone lane.
+    visual_prompt: Charming clay bakery storefront on a sunny cobblestone street, glowing window display
+    end_prompt: Golden cinnamon aroma curling upward into the crisp morning air
+    motion_prompt: Slow pull-back revealing the sunlit miniature bakery street
+  - id: scene-05
+    title: Secret Glaze
+    duration: 5
+    shot_mode: auto
+    narration: One drop of honey glaze turns ordinary dough into pure magic.
+    visual_prompt: Close-up of tiny clay hands drizzling golden honey over warm spiral pastries
+    end_prompt: Glossy golden pastries sparkling under warm morning window light
+    motion_prompt: Slow cinematic push-in on the glazed pastries
+  - id: scene-06
+    title: Ready to Serve
+    duration: 5
+    shot_mode: auto
+    narration: Another busy morning begins at the little clockwork bakery.
+    visual_prompt: Cheerful clay baker placing a full tray of golden pastries onto the wooden counter
+    end_prompt: Warm sunlit bakery counter filled with fresh steaming bread and rolls
+    motion_prompt: Gentle pull-back across the cozy miniature bakery counter

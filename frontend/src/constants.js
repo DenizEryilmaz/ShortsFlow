@@ -39,6 +39,10 @@ export const textSig = value => {
 export const STATUS_LABELS = {
   queued: 'Sırada',
   running: 'Üretiliyor',
+  waiting_resource: 'Kaynak bekliyor',
+  retry_wait: 'Yeniden denenecek',
+  cancel_requested: 'İptal ediliyor',
+  cancelled: 'İptal edildi',
   completed: 'Hazır',
   failed: 'Hata',
 };
@@ -46,6 +50,10 @@ export const STATUS_LABELS = {
 export const STATUS_TONE = {
   queued: 'warn',
   running: 'accent',
+  waiting_resource: 'warn',
+  retry_wait: 'warn',
+  cancel_requested: 'warn',
+  cancelled: 'muted',
   completed: 'ok',
   failed: 'err',
 };

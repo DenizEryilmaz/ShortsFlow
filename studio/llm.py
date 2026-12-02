@@ -9,39 +9,35 @@ from typing import Callable, Optional, Tuple, Type
 import httpx
 from pydantic import BaseModel
 
-DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
-DEFAULT_MODEL = "qwen3-vl:8b-instruct"
-DEFAULT_TIMEOUT = 600.0
+from . import config
+
+DEFAULT_BASE_URL = config.DEFAULT_LLM_BASE_URL
+DEFAULT_MODEL = config.DEFAULT_LLM_MODEL
+DEFAULT_TIMEOUT = config.DEFAULT_LLM_TIMEOUT
 
 
 def base_url() -> str:
-    return (os.environ.get("LLM_BASE_URL") or DEFAULT_BASE_URL).strip().rstrip("/")
+    return config.get_config().llm_base_url
 
 
 def model_name() -> str:
-    return (os.environ.get("LLM_MODEL") or "").strip() or DEFAULT_MODEL
+    return config.get_config().llm_model
 
 
 def _timeout() -> float:
-    try:
-        return float(os.environ.get("LLM_TIMEOUT") or DEFAULT_TIMEOUT)
-    except ValueError:
-        return DEFAULT_TIMEOUT
+    return config.get_config().llm_timeout
 
 
 def _headers() -> dict:
-    key = (os.environ.get("LLM_API_KEY") or "ollama").strip()
+    key = config.get_config().llm_api_key or "ollama"
     return {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
 
 
 def _generation_options() -> dict:
-    out = {}
-    try:
-        out["max_tokens"] = max(64, int(os.environ.get("LLM_MAX_TOKENS", "2048")))
-    except ValueError:
-        out["max_tokens"] = 2048
-    if (os.environ.get("LLM_PROVIDER") or "ollama").strip().lower() == "ollama":
-        out["think"] = os.environ.get("LLM_THINK", "0").strip().lower() in ("1", "true", "yes")
+    cfg = config.get_config()
+    out = {"max_tokens": cfg.llm_max_tokens}
+    if cfg.llm_provider == "ollama":
+        out["think"] = cfg.llm_think
     return out
 
 

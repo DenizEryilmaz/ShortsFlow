@@ -16,9 +16,9 @@ export default function QueueDrawer() {
     () => typeof Notification !== 'undefined' && Notification.permission === 'granted',
   );
 
-  const running = useMemo(() => jobs.filter(j => j.status === 'running'), [jobs]);
-  const queued = useMemo(() => [...jobs.filter(j => j.status === 'queued')].reverse(), [jobs]);
-  const recent = useMemo(() => jobs.filter(j => ['completed', 'failed'].includes(j.status)).slice(0, 25), [jobs]);
+  const running = useMemo(() => jobs.filter(j => ['running', 'cancel_requested'].includes(j.status)), [jobs]);
+  const queued = useMemo(() => [...jobs.filter(j => ['queued', 'waiting_resource', 'retry_wait'].includes(j.status))].reverse(), [jobs]);
+  const recent = useMemo(() => jobs.filter(j => ['completed', 'failed', 'cancelled'].includes(j.status)).slice(0, 25), [jobs]);
 
   const totalEtaSec = useMemo(
     () => [...running, ...queued].reduce((sum, j) => sum + (Number(j.estimate_seconds) || 0), 0),
