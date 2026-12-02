@@ -589,7 +589,7 @@ def router(data_root, owner_id=None):
     @api.get('/metrics')
     async def prometheus_metrics(request: Request):
         from fastapi.responses import PlainTextResponse
-        from .runtime.telemetry import render_prometheus_metrics
+        from .metrics import render_prometheus_metrics
 
         await owner(request)
         text = await asyncio.to_thread(render_prometheus_metrics, store, store.root)
