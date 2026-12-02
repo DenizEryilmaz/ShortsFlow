@@ -2,16 +2,16 @@
 
 # ShortsFlow
 
-### Local-First AI Animation, Shorts & Hybrid Episodic Video Studio
+### Resource-Aware Multimodal AI Orchestration & Local-First Video Studio
 
-Turn a story idea into multi-episode animated shorts, explainers, or hybrid multi-scene series with consistent characters & locations, multi-speaker studio voices, 1-to-1 voice-synced subtitles (or pure subtitle-free cinema), auto-ducking music, and publish-ready exports — **running 100% locally on an 8 GB VRAM GPU**.
+Turn a story idea into multi-episode animated shorts, explainers, or hybrid multi-scene series with consistent characters & locations, multi-speaker studio voices, 1-to-1 voice-synced subtitles (or pure subtitle-free cinema), auto-ducking music, and publish-ready exports — **running 100% locally on an 8 GB VRAM GPU (or GPU-free in Demo Mode)**.
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-f59e0b.svg)](./LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=111)](https://react.dev/)
 [![GPU](https://img.shields.io/badge/VRAM-8_GB_Ready-22c55e.svg?logo=nvidia&logoColor=white)](#hardware--quality-profiles)
-[![Tests](https://img.shields.io/badge/Tests-23_Passing-16a34a.svg)](#4-development-mode--tests)
+[![CI](https://github.com/DenizEryilmaz/ShortsFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/DenizEryilmaz/ShortsFlow/actions/workflows/ci.yml)
 
 [Features](#key-features) •
 [Screenshots](#interface-preview) •
@@ -182,8 +182,18 @@ Edit `.env` to match your local installations:
 | `STUDIO_LIPSYNC_CMD` | *(empty)* | Optional external lip-sync CLI template with `{image} {audio} {output} {width} {height} {duration}` placeholders; gracefully falls back to subtle portrait motion when unset or when no face is detected |
 | `STUDIO_LIPSYNC_URL` | `http://127.0.0.1:8192` | Optional warm-memory lip-sync HTTP server URL; ShortsFlow calls `POST /unload` before ComfyUI/FreeVideo to free VRAM cleanly |
 
-### 3. Build Frontend & Launch
+### 3. Build Frontend & Launch (or Try GPU-Free Demo Mode!)
 
+**Option A — Instant GPU-Free Demo Mode (No Ollama, ComfyUI, or GPU required):**
+```bash
+# Via Docker Compose:
+docker compose --profile demo up --build
+
+# Or directly in Python (with FFmpeg installed):
+STUDIO_DEMO_MODE=1 python -m studio.app
+```
+
+**Option B — Full Local GPU Studio:**
 ```bash
 cd frontend
 npm install
@@ -195,15 +205,20 @@ python -m studio.app
 
 Open **[http://127.0.0.1:8010](http://127.0.0.1:8010)** in your browser.
 
-### 4. Development Mode & Tests
+### 4. Development Mode, Tests & Comparative Benchmarks
 
 ```bash
-# Run backend test suite (23 unit & integration tests)
+# Run backend test suite (36 unit, P0 correctness, runtime scheduler & GPU-free E2E tests)
 pytest -v
+
+# Run reproducible mock scheduler benchmark (sequential vs stage_batching vs resource_aware)
+python benchmarks/run.py
 
 # Run frontend with Vite hot reload (proxies /api to :8010)
 cd frontend && npm run dev
 ```
+
+See **[benchmarks/reports/scheduler-comparison.md](./benchmarks/reports/scheduler-comparison.md)** for full mock benchmark results *(300-task hybrid workload: 150 GPU model switches under `sequential` → **3 switches** under `stage_batching` / `resource_aware`; W3 single-scene edit achieves **16/18** stage checkpoint hits)*. Additional technical docs: [Architecture](./docs/architecture.md) · [Security Model](./docs/security.md) · [Baseline Record](./docs/baseline.md).
 
 ---
 
@@ -221,6 +236,7 @@ ShortsFlow exposes a clean REST + SSE API under `/api/studio` for scripting, bat
 | `GET /api/studio/events/stream` | Real-time Server-Sent Events stream for queue progress and worker logs |
 | `GET /api/studio/jobs/{id}/export.zip` | Download full delivery bundle (`final.mp4`, `captions.srt`, `stages.json`, per-scene clips) |
 | `GET /api/studio/system/status` | Live health probe for ComfyUI, Ollama, Worker, FFmpeg, GPU VRAM, RAM & Disk |
+| `GET /api/studio/metrics` | Prometheus-compatible job & runtime telemetry metrics (zero sensitive labels) |
 
 ---
 
