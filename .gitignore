@@ -48,3 +48,5 @@ frontend/.vite/
 Thumbs.db
 .vscode/
 .idea/
+
+benchmarks/results/
