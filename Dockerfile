@@ -9,8 +9,7 @@ FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     STUDIO_HOST=0.0.0.0 \
-    STUDIO_PORT=8010 \
-    STUDIO_ALLOW_REMOTE=1
+    STUDIO_PORT=8010
 
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg git && rm -rf /var/lib/apt/lists/*
 

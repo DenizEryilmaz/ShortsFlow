@@ -94,6 +94,7 @@ def _worker_alive(data_root: Path) -> bool:
             if os.name == 'nt':
                 import msvcrt
                 try:
+                    fh.seek(0)
                     msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
                     msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
                     return False
@@ -116,7 +117,7 @@ def get_system_status(data_root: Path) -> dict:
     demo = is_demo_mode()
     comfy_ok, comfy_msg = (True, 'Demo Modu (GPU gerekmez)') if demo else _probe_http(f'{COMFY_URL}/system_stats')
     ollama_ok, ollama_msg = (True, 'Demo Modu (GPU gerekmez)') if demo else _probe_http(f'{llm.base_url()}/models')
-    ffmpeg_ok = shutil.which('ffmpeg') is not None
+    ffmpeg_ok = all(shutil.which(tool) is not None for tool in ('ffmpeg', 'ffprobe'))
     worker_ok = _worker_alive(data_root)
     disk = shutil.disk_usage(data_root)
     cache_bytes = _dir_size_bytes(data_root / 'cache')
@@ -151,7 +152,7 @@ def get_system_status(data_root: Path) -> dict:
                 'id': 'ffmpeg',
                 'name': 'FFmpeg (Kurgu, Ses & Altyazı)',
                 'ready': ffmpeg_ok,
-                'detail': 'Kurulu ve hazır' if ffmpeg_ok else 'PATH üzerinde bulunamadı',
+                'detail': 'ffmpeg ve ffprobe hazır' if ffmpeg_ok else 'PATH üzerinde ffmpeg veya ffprobe eksik',
                 'can_start': False,
             },
         ],

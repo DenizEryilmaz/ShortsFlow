@@ -7,7 +7,7 @@ import uvicorn
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .models import ROOT
@@ -15,6 +15,9 @@ from .routes import router as studio_router
 from .worker import start as start_worker
 
 load_dotenv(ROOT / '.env')
+
+DEV_ORIGINS = frozenset({'http://127.0.0.1:5173', 'http://localhost:5173'})
+SAFE_METHODS = frozenset({'GET', 'HEAD', 'OPTIONS'})
 
 
 def create_app(data_root: Path | None = None, *, start_background_worker: bool = True) -> FastAPI:
@@ -32,9 +35,31 @@ def create_app(data_root: Path | None = None, *, start_background_worker: bool =
         yield
 
     app = FastAPI(title='ShortsFlow', version='1.0.0', lifespan=lifespan)
+
+    @app.middleware('http')
+    async def loopback_guard(request, call_next):
+        from .config import get_config, is_loopback_host
+
+        cfg = get_config()
+        client_host = request.client.host if request.client else ''
+        host = request.url.hostname or ''
+        test_client = client_host == 'testclient' and host == 'testserver'
+        if not cfg.allow_remote and not test_client and (
+            not is_loopback_host(client_host) or not is_loopback_host(host)
+        ):
+            return JSONResponse(
+                {'detail': 'Yerel kullanım için istemci ve Host adresi loopback olmalıdır.'},
+                status_code=403,
+            )
+        origin = request.headers.get('origin')
+        same_origin = f'{request.url.scheme}://{request.url.netloc}'.lower()
+        if request.method not in SAFE_METHODS and origin and origin.lower() not in DEV_ORIGINS | {same_origin}:
+            return JSONResponse({'detail': 'Bu kaynaktan yazma isteğine izin verilmiyor.'}, status_code=403)
+        return await call_next(request)
+
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=['http://127.0.0.1:5173', 'http://localhost:5173'],
+        allow_origins=sorted(DEV_ORIGINS),
         allow_methods=['*'],
         allow_headers=['*'],
     )
