@@ -12,7 +12,7 @@ dependencies = [
     "pillow>=10.4.0",
     "python-dotenv>=1.0.1",
     "python-multipart>=0.0.9",
-    "gpuflow @ git+https://github.com/DenizEryilmaz/GPUFlow.git@v0.2.0",
+    "gpuflow @ git+https://github.com/DenizEryilmaz/GPUFlow.git@v0.3.0",
 ]
 
 [tool.pytest.ini_options]

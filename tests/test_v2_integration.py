@@ -140,7 +140,7 @@ def test_aud_x_001_demo_render_runs_through_real_gpuflow_runner(tmp_path, monkey
     assert (tmp_path / "jobs" / job_id / "telemetry.jsonl").is_file()
     assert (tmp_path / "jobs" / job_id / "final.mp4").is_file()
 
-    # Verified Prometheus metrics reflect live GPUFlow execution (AUD-SF-006)!
+    # Verified Prometheus metrics reflect live cross-process SQLite GPUFlow execution (AUD-SF-006, V3-SF-06)!
     metrics = client.get("/api/studio/metrics")
     assert metrics.status_code == 200
-    assert f'shortsflow_gpuflow_tasks_total{{policy="{policy_name}",status="completed"}}' in metrics.text
+    assert f'shortsflow_gpuflow_tasks_total{{mode="demo",policy="{policy_name}",status="completed"}}' in metrics.text

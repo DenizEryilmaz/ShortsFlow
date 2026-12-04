@@ -1,4 +1,4 @@
-"""ShortsFlow Prometheus metrics exporter and live GPUFlow telemetry sink (AUD-GF-013, AUD-SF-006)."""
+"""ShortsFlow cross-process SQLite Prometheus metrics exporter and GPUFlow EventSink (AUD-GF-013, V3-SF-06)."""
 from __future__ import annotations
 
 import threading
@@ -9,7 +9,7 @@ from gpuflow import TaskTelemetryEvent
 
 
 class RuntimeMetricsSink:
-    """Thread-safe in-process EventSink aggregating real GPUFlow execution metrics."""
+    """In-process EventSink kept for compatibility and unit tests."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -21,7 +21,7 @@ class RuntimeMetricsSink:
 
     def emit(self, event: TaskTelemetryEvent) -> None:
         with self._lock:
-            if event.task_id != "__cleanup__":
+            if event.event_kind == "task":
                 self.tasks_total[(event.policy, event.status)] += 1
             if event.model_load:
                 self.model_loads[event.policy] += 1
@@ -43,11 +43,45 @@ class RuntimeMetricsSink:
             }
 
 
+class SQLiteMetricsSink:
+    """Cross-process transactional SQLite EventSink bridging detached worker -> API /metrics (V3-SF-06)."""
+
+    def __init__(self, store, *, mode: str = "prod") -> None:
+        self.store = store
+        self.mode = "demo" if mode == "demo" else "prod"
+
+    def emit(self, event: TaskTelemetryEvent) -> None:
+        base_labels = {"policy": event.policy, "mode": self.mode}
+        if event.event_kind == "task":
+            completed_task = (event.job_id, event.task_id) if event.status == "completed" else None
+            self.store.increment_metric(
+                "shortsflow_gpuflow_tasks_total",
+                {**base_labels, "status": event.status},
+                1.0,
+                completed_task=completed_task,
+            )
+        if event.model_load:
+            self.store.increment_metric("shortsflow_gpuflow_model_loads_total", base_labels, 1.0)
+        if event.model_switch:
+            self.store.increment_metric("shortsflow_gpuflow_model_switches_total", base_labels, 1.0)
+        if event.model_unload:
+            self.store.increment_metric("shortsflow_gpuflow_model_unloads_total", base_labels, 1.0)
+        if event.cache_hit:
+            self.store.increment_metric("shortsflow_gpuflow_cache_hits_total", base_labels, 1.0)
+
+
 GLOBAL_METRICS_SINK = RuntimeMetricsSink()
 
 
+def _format_labels(labels: dict[str, str]) -> str:
+    if not labels:
+        return ""
+    inner = ",".join(f'{k}="{str(v).replace(chr(34), "")}"' for k, v in sorted(labels.items()))
+    return f"{{{inner}}}"
+
+
 def render_prometheus_metrics(store, data_root: Path) -> str:
-    """Render Prometheus text exposition metrics without sensitive prompt/path labels."""
+    """Render Prometheus exposition metrics directly from SQLite (cross-process safe, zero sensitive labels)."""
     counts: dict[str, int] = {}
     with store.connect() as db:
         for row in db.execute("SELECT status, count(*) AS cnt FROM jobs GROUP BY status").fetchall():
@@ -68,21 +102,25 @@ def render_prometheus_metrics(store, data_root: Path) -> str:
     ):
         lines.append(f'shortsflow_jobs_total{{status="{status}"}} {counts.get(status, 0)}')
 
-    snap = GLOBAL_METRICS_SINK.snapshot()
-    lines.append("# HELP shortsflow_gpuflow_tasks_total GPUFlow tasks executed by policy and status")
-    lines.append("# TYPE shortsflow_gpuflow_tasks_total counter")
-    for (policy, status), count in sorted(snap["tasks_total"].items()):
-        lines.append(f'shortsflow_gpuflow_tasks_total{{policy="{policy}",status="{status}"}} {count}')
+    metric_headers = {
+        "shortsflow_gpuflow_tasks_total": "GPUFlow tasks executed by policy, mode, and status",
+        "shortsflow_gpuflow_model_loads_total": "GPUFlow model loads by policy and mode",
+        "shortsflow_gpuflow_model_switches_total": "GPUFlow model switches by policy and mode",
+        "shortsflow_gpuflow_model_unloads_total": "GPUFlow model unloads by policy and mode",
+        "shortsflow_gpuflow_cache_hits_total": "GPUFlow checkpoint cache hits by policy and mode",
+    }
+    persisted = store.list_metrics()
+    grouped: dict[str, list[tuple[dict[str, str], float]]] = {k: [] for k in metric_headers}
+    for row in persisted:
+        name = row["metric_name"]
+        if name in grouped:
+            grouped[name].append((row["labels"], row["value"]))
 
-    lines.append("# HELP shortsflow_gpuflow_model_switches_total GPUFlow model switches by policy")
-    lines.append("# TYPE shortsflow_gpuflow_model_switches_total counter")
-    for policy, count in sorted(snap["model_switches"].items()):
-        lines.append(f'shortsflow_gpuflow_model_switches_total{{policy="{policy}"}} {count}')
-
-    lines.append("# HELP shortsflow_gpuflow_model_loads_total GPUFlow model loads by policy")
-    lines.append("# TYPE shortsflow_gpuflow_model_loads_total counter")
-    for policy, count in sorted(snap["model_loads"].items()):
-        lines.append(f'shortsflow_gpuflow_model_loads_total{{policy="{policy}"}} {count}')
+    for name, help_text in metric_headers.items():
+        lines.append(f"# HELP {name} {help_text}")
+        lines.append(f"# TYPE {name} counter")
+        for labels, val in grouped[name]:
+            lines.append(f"{name}{_format_labels(labels)} {int(val)}")
 
     lines.append("# HELP shortsflow_info Static build info")
     lines.append("# TYPE shortsflow_info gauge")

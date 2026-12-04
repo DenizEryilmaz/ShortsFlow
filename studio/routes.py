@@ -984,8 +984,6 @@ def router(data_root, owner_id=None):
             raise HTTPException(404, str(error)) from error
         except Conflict as error:
             raise HTTPException(409, str(error)) from error
-        if updated['status'] == 'running':
-            await asyncio.to_thread(providers.interrupt_comfy)
         return updated
 
     @api.delete('/jobs/{identifier}')

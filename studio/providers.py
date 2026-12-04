@@ -1,5 +1,6 @@
 """Local model adapters with persisted prompts and reproducible input graphs."""
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -17,9 +18,25 @@ from .models import COMFY, COMFY_URL, FREEVIDEO, ROOT, WORKSPACE
 class ResourceWait(RuntimeError):
     """A measured hardware budget can admit the same request later."""
 
+    def __init__(self, message: str, *, code: str = 'RESOURCE_WAIT'):
+        super().__init__(message)
+        self.code = code
+
+
+class JobExecutionFailed(RuntimeError):
+    """An engine or scheduler failure with a stable public error code."""
+
+    def __init__(self, message: str, *, code: str):
+        super().__init__(message)
+        self.code = code
+
 
 class JobCancelled(RuntimeError):
     """Raised when the user cancels a running job."""
+
+
+class MediaProbeUnavailable(RuntimeError):
+    """The FFmpeg installation does not provide an executable ffprobe."""
 
 
 def _parse_freevideo_line(line: str) -> str | None:
@@ -116,12 +133,37 @@ def run(arguments, *, cwd=None, timeout=3600, log_path=None, on_progress=None, c
         raise RuntimeError(f'{Path(str(arguments[0])).name} çıkış kodu {code}. {detail}')
 
 
-def interrupt_comfy():
+def interrupt_comfy(prompt_id):
     try:
-        with httpx.Client(timeout=5) as client:
-            client.post(f'{COMFY_URL}/interrupt')
-    except httpx.HTTPError:
+        comfy('queue', {'delete': [prompt_id]})
+        if manages_comfy_memory():
+            comfy('interrupt', {'prompt_id': prompt_id})
+    except (httpx.HTTPError, RuntimeError):
         pass
+
+
+def manages_comfy_memory():
+    return os.getenv('STUDIO_COMFY_MANAGE_MEMORY', '').strip() == '1'
+
+
+def unload_comfy() -> bool:
+    """Explicitly instruct ComfyUI to unload models and free VRAM via POST /free (V3-SF-01).
+
+    Raises RuntimeError if ComfyUI is unreachable or returns a non-2xx HTTP status so callers
+    never confuse a failed unload with reclaimed GPU memory.
+    """
+    if not manages_comfy_memory():
+        return False
+    try:
+        queue = comfy('queue')
+        if queue.get('queue_running') or queue.get('queue_pending'):
+            raise ResourceWait('ComfyUI kuyruğu boşalmadan modeller serbest bırakılamaz.')
+        comfy('free', {'unload_models': True, 'free_memory': True})
+        return True
+    except ResourceWait:
+        raise
+    except Exception as exc:
+        raise RuntimeError(f'ComfyUI VRAM boşaltma (/free) başarısız: {exc}') from exc
 
 
 def comfy(path, body=None):
@@ -186,7 +228,7 @@ def _wait_comfy(identifier, graph, client_id, ws, on_progress, cancel_check=None
         try:
             while time.monotonic() < deadline:
                 if cancel_check and cancel_check():
-                    interrupt_comfy()
+                    interrupt_comfy(identifier)
                     raise JobCancelled('Kullanıcı tarafından iptal edildi.')
                 try:
                     raw = ws.recv(timeout=4)
@@ -232,7 +274,7 @@ def _wait_comfy(identifier, graph, client_id, ws, on_progress, cancel_check=None
             pass
     while time.monotonic() < deadline:
         if cancel_check and cancel_check():
-            interrupt_comfy()
+            interrupt_comfy(identifier)
             raise JobCancelled('Kullanıcı tarafından iptal edildi.')
         response = comfy(f'history/{identifier}').get(identifier)
         if response:
@@ -325,7 +367,7 @@ def qwen_image(prompt, negative, output, settings, references=(), on_progress=No
             if on_progress:
                 on_progress('VRAM yetersiz · metin kodlayıcı otomatik olarak CPU moduna alınıyor…')
             try:
-                comfy('free', {'unload_models': True, 'free_memory': True})
+                unload_comfy()
             except Exception:
                 pass
             graph, saved = _build_qwen_graph(prompt, negative, output, settings, uploaded_refs, clip_device='cpu')
@@ -406,7 +448,7 @@ def flux2_klein_image(prompt, negative, output, settings, references=(), on_prog
             if on_progress:
                 on_progress('VRAM yetersiz · FLUX.2 metin kodlayıcı CPU moduna alınıyor…')
             try:
-                comfy('free', {'unload_models': True, 'free_memory': True})
+                unload_comfy()
             except Exception:
                 pass
             graph, saved = _build_flux2_klein_graph(prompt, negative, settings, uploaded_refs, clip_device='cpu')
@@ -525,7 +567,7 @@ def ltxv_video(prompt, first, last, duration, output, settings, on_progress=None
     # Free previously loaded image models (e.g. FLUX.2 / Qwen) to prevent RAM pressure on 16GB systems
     if unload_before:
         try:
-            comfy('free', {'unload_models': True, 'free_memory': True})
+            unload_comfy()
         except Exception:
             pass
 
@@ -540,7 +582,7 @@ def ltxv_video(prompt, first, last, duration, output, settings, on_progress=None
             if on_progress:
                 on_progress('VRAM yetersiz · LTX-Video metin kodlayıcı CPU moduna alınıyor…')
             try:
-                comfy('free', {'unload_models': True, 'free_memory': True})
+                unload_comfy()
             except Exception:
                 pass
             graph, saved = _build_ltxv_graph(prompt, '', settings, first_name, last_name, length, clip_device='cpu')
@@ -566,11 +608,8 @@ def freevideo(prompt, first, last, references, duration, output, settings, on_pr
     if is_demo_mode():
         return camera_motion_video(first, duration, output, settings, camera_move='pan_right', cancel_check=cancel_check)
     unload_lipsync_server()
-    queue = comfy('queue')
-    if queue.get('queue_running') or queue.get('queue_pending'):
-        raise RuntimeError('ComfyUI başka bir üretim yapıyor. Bu sahnenin görselleri saklandı. İş bitince yeniden deneyin.')
     if unload_before:
-        comfy('free', {'unload_models': True, 'free_memory': True})
+        unload_comfy()
     media = {'version': 1}
     if first:
         media['first'] = str(first.resolve())
@@ -606,37 +645,48 @@ def freevideo(prompt, first, last, references, duration, output, settings, on_pr
     )
 
 
-def release_script_model(identifier):
-    if '11434' not in llm.base_url():
-        return
+def release_script_model(identifier, *, strict=False):
+    if '11434' not in llm.base_url() or (strict and os.getenv('STUDIO_OLLAMA_MANAGE_MEMORY') != '1'):
+        return False
     base = llm.base_url().removesuffix('/v1')
     try:
         httpx.post(f'{base}/api/generate', json={'model': identifier, 'keep_alive': 0}, timeout=30).raise_for_status()
-    except httpx.HTTPError:
-        pass
+        return True
+    except httpx.HTTPError as error:
+        if strict:
+            raise RuntimeError('Ollama modeli serbest bırakılamadı.') from error
+        return False
 
 
 def movie_duration(path):
-    result = subprocess.run(
-        ['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', str(path)],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
+    try:
+        result = subprocess.run(
+            ['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', str(path)],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except FileNotFoundError as error:
+        raise MediaProbeUnavailable(f'ffprobe PATH üzerinde bulunamadı · {Path(path).name}') from error
     return float(result.stdout)
 
 
-def unload_lipsync_server():
+def unload_lipsync_server(*, strict: bool = False) -> bool:
     """Ask an optional warm-memory external lip-sync daemon to release GPU VRAM before ComfyUI/FreeVideo."""
-    import os
+    if os.getenv('STUDIO_LIPSYNC_MANAGE_MEMORY', '').strip() != '1':
+        return False
     url = os.getenv('STUDIO_LIPSYNC_URL', 'http://127.0.0.1:8192').rstrip('/')
     if not url:
-        return
+        return False
     try:
-        with httpx.Client(timeout=3) as client:
-            client.post(f'{url}/unload')
-    except Exception:
-        pass
+        with httpx.Client(timeout=5) as client:
+            resp = client.post(f'{url}/unload')
+            resp.raise_for_status()
+            return True
+    except Exception as exc:
+        if strict:
+            raise RuntimeError(f'Lip-sync sunucusu VRAM boşaltma ({url}/unload) başarısız: {exc}') from exc
+        return False
 
 
 def lipsync_configured() -> bool:
@@ -708,7 +758,7 @@ def lipsync_video(
     if template and audio_path and Path(audio_path).is_file():
         if unload_before:
             try:
-                comfy('free', {'unload_models': True, 'free_memory': True})
+                unload_comfy()
             except Exception:
                 pass
         if on_progress:

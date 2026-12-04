@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4
 
 
 def now():
@@ -60,6 +60,18 @@ class Store:
                     id INTEGER PRIMARY KEY, job_id TEXT NOT NULL,
                     created TEXT NOT NULL, message TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS runtime_metrics (
+                    metric_name TEXT NOT NULL,
+                    labels_json TEXT NOT NULL,
+                    value REAL NOT NULL DEFAULT 0,
+                    updated TEXT NOT NULL,
+                    PRIMARY KEY(metric_name, labels_json)
+                );
+                CREATE TABLE IF NOT EXISTS completed_task_metrics (
+                    job_id TEXT NOT NULL,
+                    task_id TEXT NOT NULL,
+                    PRIMARY KEY(job_id, task_id)
+                );
             ''')
             self._migrate(db)
 
@@ -82,7 +94,41 @@ class Store:
                 "UPDATE jobs SET cancel_requested=1, status='cancel_requested' "
                 "WHERE status='running' AND error='__CANCEL_REQUESTED__'"
             )
+        if current_ver < SCHEMA_VERSION:
             db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
+
+    def increment_metric(self, metric_name: str, labels: dict[str, str], delta: float = 1.0,
+                         *, completed_task: tuple[str, str] | None = None) -> None:
+        """Atomically increment a cross-process runtime metric counter in SQLite (V3-SF-06)."""
+        encoded_labels = json.dumps(labels, sort_keys=True, ensure_ascii=False)
+        ts = now()
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            if completed_task is not None and not db.execute(
+                'INSERT OR IGNORE INTO completed_task_metrics(job_id, task_id) VALUES(?,?)', completed_task,
+            ).rowcount:
+                return
+            db.execute(
+                '''INSERT INTO runtime_metrics(metric_name, labels_json, value, updated)
+                   VALUES(?,?,?,?)
+                   ON CONFLICT(metric_name, labels_json)
+                   DO UPDATE SET value = value + excluded.value, updated = excluded.updated''',
+                (metric_name, encoded_labels, float(delta), ts),
+            )
+
+    def list_metrics(self) -> list[dict]:
+        with self.connect() as db:
+            rows = db.execute(
+                'SELECT metric_name, labels_json, value FROM runtime_metrics ORDER BY metric_name, labels_json'
+            ).fetchall()
+            return [
+                {
+                    'metric_name': str(r['metric_name']),
+                    'labels': json.loads(r['labels_json']),
+                    'value': float(r['value']),
+                }
+                for r in rows
+            ]
 
     def backup_to(self, destination):
         """Create a consistent WAL-safe online snapshot of the SQLite database."""
@@ -660,10 +706,10 @@ class Store:
             effective_result = result
             effective_error = error
             effective_error_code = error_code
-            if (row['cancel_requested'] or row['status'] == 'cancel_requested') and status == 'completed':
+            if (row['cancel_requested'] or row['status'] == 'cancel_requested') and status in ('completed', 'failed'):
                 effective_status = 'cancelled'
                 effective_result = None
-                effective_error = error or 'Kullanıcı tarafından iptal edildi.'
+                effective_error = 'Kullanıcı tarafından iptal edildi.'
                 effective_error_code = 'CANCELLED'
             db.execute(
                 'UPDATE jobs SET status=?, result=?, error=?, error_code=?, next_attempt_at=NULL, updated=? WHERE id=?',

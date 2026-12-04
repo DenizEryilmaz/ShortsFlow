@@ -2,17 +2,23 @@
 import hashlib
 import html
 import json
+import logging
+import math
 import re
 import shutil
 import subprocess
 import uuid
 from pathlib import Path
 
+from PIL import Image
+
 from . import llm, media, providers
 from .json_utils import write_json_atomic
 from .models import WORKSPACE, voice_path
 from .schema import CharacterPrompt, GeneratedScene, GeneratedScript, Script, TranslatedScenePrompts
 from .store import Conflict
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_CHARACTER_NEGATIVE = 'multiple characters, cropped, cut off, text, watermark, signature, blurry'
 
@@ -129,7 +135,7 @@ def resolve_asset(store, owner, asset_id):
     return artifact(store.root, asset_id, ext)
 
 
-def save_generated_asset(store, owner, source_path, name, ext='png'):
+def save_generated_asset(store, owner, source_path, name, ext='png', *, automatic=False):
     asset_id = str(uuid.uuid4())
     destination = store.root / 'assets' / f'{asset_id}.{ext}'
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -137,7 +143,7 @@ def save_generated_asset(store, owner, source_path, name, ext='png'):
     store.save(
         owner,
         'asset',
-        {'name': name, 'ext': ext, 'generated': True, 'sha256': digest(destination)},
+        {'name': name, 'ext': ext, 'generated': True, 'automatic': automatic, 'sha256': digest(destination)},
         asset_id,
     )
     return asset_id
@@ -217,9 +223,63 @@ def save_project_script(store, owner, project_id, script):
 
 def validate_media(path):
     try:
-        return path.is_file() and path.stat().st_size > 100 and providers.movie_duration(path) > 0
-    except (ValueError, OSError, subprocess.CalledProcessError):
+        if not path.is_file() or path.stat().st_size == 0:
+            return False
+        duration = providers.movie_duration(path)
+        return math.isfinite(duration) and duration > 0
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        logger.warning('Medya doğrulanamadı · %s · %s', path.name, type(error).__name__)
         return False
+
+
+def validate_frame(path):
+    try:
+        with Image.open(path, formats=['PNG']) as frame:
+            frame.verify()
+        return True
+    except (OSError, SyntaxError, ValueError):
+        return False
+
+
+def verified_scene_asset(store, owner, asset_id, ext, *, validate_media_fn=None):
+    if not asset_id:
+        return None
+    row = store.get(owner, asset_id)
+    if not row or row['kind'] != 'asset':
+        return None
+    data = row['data']
+    if data.get('ext', 'png') != ext or data.get('automatic'):
+        return None
+    try:
+        path = artifact(store.root, asset_id, ext)
+        actual_digest = digest(path)
+        if data.get('sha256') and data['sha256'] != actual_digest:
+            return None
+        if ext == 'png':
+            if not validate_frame(path):
+                return None
+        elif not (validate_media_fn or validate_media)(path):
+            return None
+        return path, actual_digest
+    except (OSError, ValueError, SyntaxError):
+        return None
+
+
+def copy_verified_scene_asset(store, job, asset_id, target, *, expected_digest=None):
+    verified = verified_scene_asset(store, job['owner'], asset_id, target.suffix[1:])
+    if verified is not None:
+        path, source_digest = verified
+        if expected_digest is None or source_digest == expected_digest:
+            try:
+                shutil.copyfile(path, target)
+                if digest(target) == source_digest:
+                    return True
+            except OSError:
+                pass
+            target.unlink(missing_ok=True)
+    if expected_digest is not None:
+        raise providers.ResourceWait(f'Yeniden kullanılacak varlık değişti · {target.name}')
+    return False
 
 
 CACHE_SCHEMA_VERSION = 2
@@ -425,7 +485,7 @@ def _needs_english_translation(text: str) -> bool:
     return len(tokens & _TURKISH_HINT_WORDS) >= 2
 
 
-def translate_scene_prompts(scene: dict, model_id: str | None, log=None) -> dict:
+def translate_scene_prompts(scene: dict, model_id: str | None, log=None, *, release_model=True) -> dict:
     """Translate any non-English visual/end/motion/negative fields to vivid English for image/video models."""
     fields = ('visual_prompt', 'end_prompt', 'motion_prompt', 'negative_prompt')
     to_translate = {k: (scene.get(k) or '').strip() for k in fields if _needs_english_translation(scene.get(k) or '')}
@@ -453,13 +513,14 @@ def translate_scene_prompts(scene: dict, model_id: str | None, log=None) -> dict
     except Exception:
         return scene
     finally:
-        providers.release_script_model(model_id)
+        if release_model:
+            providers.release_script_model(model_id)
 
 
-def _scene_prompts(store, project, scene, characters, log=None):
+def _scene_prompts(store, project, scene, characters, log=None, *, release_translation_model=True):
     settings = project.get('settings') or {}
     if settings.get('auto_translate_prompts', True):
-        scene = translate_scene_prompts(scene, settings.get('script'), log=log)
+        scene = translate_scene_prompts(scene, settings.get('script'), log=log, release_model=release_translation_model)
     references = []
     descriptions = []
     kinds = set()
@@ -470,7 +531,9 @@ def _scene_prompts(store, project, scene, characters, log=None):
         kinds.add(itype)
         desc = item['description']
         if settings.get('auto_translate_prompts', True) and _needs_english_translation(desc):
-            translated_item = translate_scene_prompts({'visual_prompt': desc}, settings.get('script'))
+            translated_item = translate_scene_prompts(
+                {'visual_prompt': desc}, settings.get('script'), release_model=release_translation_model
+            )
             desc = translated_item.get('visual_prompt') or desc
         descriptions.append(f"{kind_labels.get(itype, 'Character')} {item['name']}: {desc}")
         if item['references']:
@@ -530,15 +593,11 @@ def _produce_scene_audio(store, job, project, scene, characters, voices, stem, a
     voice_id = speaker.get('voice') or settings['voice']
     audio = assets / f'{stem}.wav'
     existing_id = scene.get('audio_asset') or ''
-    if existing_id and not force:
-        try:
-            shutil.copyfile(resolve_asset(store, job['owner'], existing_id), audio)
-            spoken = providers.movie_duration(audio)
-            if spoken > scene['duration'] - 0.1:
-                scene['duration'] = min(30.0, round(spoken + 0.35, 1))
-            return audio, spoken, voice_id, existing_id
-        except (ValueError, OSError, subprocess.CalledProcessError):
-            pass
+    if not force and copy_verified_scene_asset(store, job, existing_id, audio):
+        spoken = providers.movie_duration(audio)
+        if spoken > scene['duration'] - 0.1:
+            scene['duration'] = min(30.0, round(spoken + 0.35, 1))
+        return audio, spoken, voice_id, existing_id
     if voice_id not in voices:
         voices[voice_id] = media.load_voice(voice_path(voice_id))
     voice = voices[voice_id]
@@ -546,9 +605,8 @@ def _produce_scene_audio(store, job, project, scene, characters, voices, stem, a
         media.synthesize(voice, scene['narration'], audio)
         if not validate_media(audio):
             raise RuntimeError(f'Seslendirme doğrulanamadı · {audio.name}')
-        generated = True
     else:
-        generated = cached_stage(
+        cached_stage(
             store,
             job,
             audio,
@@ -566,48 +624,35 @@ def _produce_scene_audio(store, job, project, scene, characters, voices, stem, a
         scene['duration'] = min(30.0, round(spoken + 0.35, 1))
         duration_extended = True
         log(f"Sahne ({scene['title'] or stem}) süresi konuşmaya göre {scene['duration']:.1f} sn olarak uzatıldı.")
-    if generated or not existing_id or duration_extended:
-        asset_id = existing_id or save_generated_asset(
-            store, job['owner'], audio, f"{scene['title'] or stem} · ses", ext='wav'
-        )
-        if generated:
-            asset_id = save_generated_asset(
-                store, job['owner'], audio, f"{scene['title'] or stem} · ses", ext='wav'
+    asset_id = save_generated_asset(
+        store, job['owner'], audio, f"{scene['title'] or stem} · ses", ext='wav', automatic=not force
+    )
+    updates = {'audio_asset': asset_id, 'spoken_duration': round(spoken, 2)}
+    if duration_extended:
+        updates['duration'] = scene['duration']
+    # Refresh a selected clip's preview after explicit narration regeneration.
+    clip_id = scene.get('clip_asset') or ''
+    if force and clip_id:
+        try:
+            clip_src = resolve_asset(store, job['owner'], clip_id)
+            remuxed = assets / f'{stem}-remux.mp4'
+            _mux_clip_audio(clip_src, remuxed, audio)
+            updates['clip_asset'] = save_generated_asset(
+                store, job['owner'], remuxed, f"{scene['title'] or stem} · klip", ext='mp4'
             )
-        updates = {
-            'audio_asset': asset_id,
-            'spoken_duration': round(spoken, 2),
-        }
-        if duration_extended:
-            updates['duration'] = scene['duration']
-        # If a clip already exists for this scene, re-mux it with the new narration so preview stays in sync
-        clip_id = scene.get('clip_asset') or ''
-        if clip_id:
-            try:
-                clip_src = resolve_asset(store, job['owner'], clip_id)
-                remuxed = assets / f'{stem}-remux.mp4'
-                _mux_clip_audio(clip_src, remuxed, audio)
-                new_clip_id = save_generated_asset(
-                    store, job['owner'], remuxed, f"{scene['title'] or stem} · klip", ext='mp4'
-                )
-                updates['clip_asset'] = new_clip_id
-            except Exception:
-                pass
-        patch_project_scene(store, job['owner'], job.get('project_id'), scene['id'], updates)
-        existing_id = asset_id
-    return audio, spoken, voice_id, existing_id
+        except Exception as error:
+            logger.warning('Klip önizlemesi güncellenemedi · %s · %s', stem, type(error).__name__)
+    patch_project_scene(store, job['owner'], job.get('project_id'), scene['id'], updates)
+    return audio, spoken, voice_id, asset_id
 
 
-def _produce_scene_first(store, job, project, scene, index, prompt, references, stem, assets, snapshot, log, *, force=False):
+def _produce_scene_first(store, job, project, scene, index, prompt, references, stem, assets, snapshot, log,
+                         *, force=False, reuse_digest=None):
     settings = project['settings']
     first = assets / f'{stem}-first.png'
     existing_id = scene.get('first_asset') or ''
-    if existing_id and not force:
-        try:
-            shutil.copyfile(artifact(store.root, existing_id), first)
-            return first, existing_id
-        except (ValueError, OSError):
-            pass
+    if not force and copy_verified_scene_asset(store, job, existing_id, first, expected_digest=reuse_digest):
+        return first, existing_id
     seed = _scene_seed(settings, scene, index)
     image_inputs = [
         prompt,
@@ -617,7 +662,6 @@ def _produce_scene_first(store, job, project, scene, index, prompt, references, 
         settings['width'],
         settings['height'],
         [digest(path) for path in references],
-        '' if force else existing_id,
         snapshot.get('models'),
     ]
 
@@ -635,30 +679,25 @@ def _produce_scene_first(store, job, project, scene, index, prompt, references, 
 
     if force:
         generate_first()
-        if not first.is_file():
+        if not validate_frame(first):
             raise RuntimeError(f'İlk kare üretilemedi · {first.name}')
     else:
-        cached_stage(store, job, first, image_inputs, generate_first)
+        cached_stage(store, job, first, image_inputs, generate_first, validate_frame)
 
-    if force or not existing_id:
-        asset_id = save_generated_asset(
-            store, job['owner'], first, f"{scene['title'] or stem} · ilk kare", ext='png'
-        )
-        patch_project_scene(store, job['owner'], job.get('project_id'), scene['id'], {'first_asset': asset_id})
-        existing_id = asset_id
-    return first, existing_id
+    asset_id = save_generated_asset(
+        store, job['owner'], first, f"{scene['title'] or stem} · ilk kare", automatic=not force
+    )
+    patch_project_scene(store, job['owner'], job.get('project_id'), scene['id'], {'first_asset': asset_id})
+    return first, asset_id
 
 
-def _produce_scene_last(store, job, project, scene, index, first, stem, assets, snapshot, log, *, force=False):
+def _produce_scene_last(store, job, project, scene, index, first, stem, assets, snapshot, log,
+                        *, force=False, reuse_digest=None):
     settings = project['settings']
     last = assets / f'{stem}-last.png'
     existing_id = scene.get('last_asset') or ''
-    if existing_id and not force:
-        try:
-            shutil.copyfile(artifact(store.root, existing_id), last)
-            return last, existing_id
-        except (ValueError, OSError):
-            pass
+    if not force and copy_verified_scene_asset(store, job, existing_id, last, expected_digest=reuse_digest):
+        return last, existing_id
     if not scene.get('end_prompt', '').strip():
         return None, ''
     seed = _scene_seed(settings, scene, index)
@@ -677,7 +716,7 @@ def _produce_scene_last(store, job, project, scene, index, first, stem, assets, 
 
     if force:
         generate_last()
-        if not last.is_file():
+        if not validate_frame(last):
             raise RuntimeError(f'Son kare üretilemedi · {last.name}')
     else:
         cached_stage(
@@ -692,19 +731,17 @@ def _produce_scene_last(store, job, project, scene, index, first, stem, assets, 
                 settings['height'],
                 digest(first),
                 scene['end_prompt'],
-                '' if force else existing_id,
                 snapshot.get('models'),
             ],
             generate_last,
+            validate_frame,
         )
 
-    if force or not existing_id:
-        asset_id = save_generated_asset(
-            store, job['owner'], last, f"{scene['title'] or stem} · son kare", ext='png'
-        )
-        patch_project_scene(store, job['owner'], job.get('project_id'), scene['id'], {'last_asset': asset_id})
-        existing_id = asset_id
-    return last, existing_id
+    asset_id = save_generated_asset(
+        store, job['owner'], last, f"{scene['title'] or stem} · son kare", automatic=not force
+    )
+    patch_project_scene(store, job['owner'], job.get('project_id'), scene['id'], {'last_asset': asset_id})
+    return last, asset_id
 
 
 def _resolve_shot_engine(scene, settings, snapshot=None):
@@ -732,23 +769,20 @@ def _resolve_shot_engine(scene, settings, snapshot=None):
 
 def _produce_scene_clip(
     store, job, project, scene, index, first, last, motion_prompt, references, stem, assets, output, snapshot, log,
-    *, force=False, unload_before=True,
+    *, force=False, unload_before=True, reuse_digest=None, audio_path=None,
 ):
     settings = project['settings']
     duration = scene['duration']
     video = assets / f'{stem}.mp4'
     existing_id = scene.get('clip_asset') or ''
-    if existing_id and not force:
-        try:
-            shutil.copyfile(resolve_asset(store, job['owner'], existing_id), video)
-            if validate_media(video):
-                return video, existing_id
-        except (ValueError, OSError):
-            pass
+    if not force and copy_verified_scene_asset(store, job, existing_id, video, expected_digest=reuse_digest):
+        return video, existing_id
     seed = _scene_seed(settings, scene, index)
     engine = _resolve_shot_engine(scene, settings, snapshot)
 
     def _resolve_audio_src():
+        if audio_path is not None:
+            return audio_path
         if scene.get('audio_asset'):
             try:
                 return resolve_asset(store, job['owner'], scene['audio_asset'])
@@ -843,19 +877,18 @@ def _produce_scene_clip(
                 duration,
                 digest(first),
                 digest(last) if last else None,
+                digest(audio_src) if (audio_src := _resolve_audio_src()) else None,
                 snapshot.get('models'),
             ],
             generate_video,
             validate_media,
         )
 
-    if force or not existing_id:
-        asset_id = save_generated_asset(
-            store, job['owner'], video, f"{scene['title'] or stem} · klip", ext='mp4'
-        )
-        patch_project_scene(store, job['owner'], job.get('project_id'), scene['id'], {'clip_asset': asset_id})
-        existing_id = asset_id
-    return video, existing_id
+    asset_id = save_generated_asset(
+        store, job['owner'], video, f"{scene['title'] or stem} · klip", ext='mp4', automatic=not force
+    )
+    patch_project_scene(store, job['owner'], job.get('project_id'), scene['id'], {'clip_asset': asset_id})
+    return video, asset_id
 
 
 def execute(store, job):
@@ -1135,28 +1168,42 @@ def render(store, job, output, log):
         produce_first=_produce_scene_first,
         produce_last=_produce_scene_last,
         produce_clip=_produce_scene_clip,
+        validate_media=validate_media,
     )
     timings, sched_report = run_episode_with_gpuflow(exec_state, scenes, _resolve_shot_engine)
+    def cancelled():
+        return store.is_cancelled(job['id'])
+
+    if cancelled():
+        raise providers.JobCancelled('Üretim kullanıcı tarafından iptal edildi.')
     log('Kurgu ve altyazı hazırlanıyor.')
     srt_path = _write_srt(output, timings, sync_captions=bool(settings.get('sync_captions', True)))
-    if settings['renderer'] == 'hyperframes':
-        final = hyperframes(output, timings, project['name'], settings)
-    else:
-        final = ffmpeg(output, timings, settings)
+    pending = output / 'final.pending.mp4'
+    try:
+        if settings['renderer'] == 'hyperframes':
+            hyperframes(output, timings, project['name'], settings, target=pending, cancel_check=cancelled)
+        else:
+            ffmpeg(output, timings, settings, target=pending, cancel_check=cancelled)
 
-    bgm_path = _resolve_bgm_path(store, job['owner'], settings)
-    bgm_volume = float(settings.get('bgm_volume', 0.18))
-    if bgm_path and bgm_volume > 0:
-        log('Arka plan müziği ve ses dengeleme (auto-ducking) uygulanıyor.')
-        _mix_bgm(final, bgm_path, bgm_volume, bool(settings.get('bgm_ducking', True)), output / 'render.log')
+        bgm_path = _resolve_bgm_path(store, job['owner'], settings)
+        bgm_volume = float(settings.get('bgm_volume', 0.18))
+        if bgm_path and bgm_volume > 0:
+            log('Arka plan müziği ve ses dengeleme (auto-ducking) uygulanıyor.')
+            _mix_bgm(pending, bgm_path, bgm_volume, bool(settings.get('bgm_ducking', True)),
+                     output / 'render.log', cancel_check=cancelled)
 
-    media.verify_narration(final)
-    duration = providers.movie_duration(final)
-    expected = sum(row['duration'] for row in timings)
-    if settings['renderer'] == 'ffmpeg' and settings.get('transition') == 'crossfade' and len(timings) > 1:
-        expected -= 0.35 * (len(timings) - 1)
-    if abs(duration - expected) > .35:
-        raise RuntimeError('Çıktı süresi sahne planıyla uyuşmuyor.')
+        media.verify_narration(pending)
+        duration = providers.movie_duration(pending)
+        expected = sum(row['duration'] for row in timings)
+        if settings['renderer'] == 'ffmpeg' and settings.get('transition') == 'crossfade' and len(timings) > 1:
+            expected -= 0.35 * (len(timings) - 1)
+        if abs(duration - expected) > .35:
+            raise RuntimeError('Çıktı süresi sahne planıyla uyuşmuyor.')
+        if cancelled():
+            raise providers.JobCancelled('Üretim kullanıcı tarafından iptal edildi.')
+        pending.replace(output / 'final.mp4')
+    finally:
+        pending.unlink(missing_ok=True)
     return {
         'video': f'jobs/{job["id"]}/final.mp4',
         'srt': f'jobs/{job["id"]}/{srt_path.name}' if srt_path else None,
@@ -1164,9 +1211,10 @@ def render(store, job, output, log):
         'project_file': f'jobs/{job["id"]}/index.html' if settings['renderer'] == 'hyperframes' else None,
         'scenes': timings,
         'scheduler': {
+            'run_id': sched_report.run_id,
             'policy': sched_report.policy,
-            'model_loads': sched_report.model_loads,
-            'model_switches': sched_report.model_switches,
+            'model_loads': sched_report.model_loads if sched_report.model_loads_complete else None,
+            'model_switches': sched_report.model_switches if sched_report.model_loads_complete else None,
             'model_unloads': sched_report.model_unloads,
             'cache_hits': sched_report.cache_hits,
             'execution_order': sched_report.execution_order,
@@ -1206,7 +1254,7 @@ def _resolve_bgm_path(store, owner, settings):
     return media.ensure_bgm_file(preset, store.root / 'bgm')
 
 
-def _mix_bgm(final_video, bgm_path, volume, ducking, log_path):
+def _mix_bgm(final_video, bgm_path, volume, ducking, log_path, *, cancel_check=None):
     """Overlay looped background music onto final.mp4 with optional voice auto-ducking."""
     final_video = Path(final_video)
     mixed = final_video.with_name('final.bgm.mp4')
@@ -1232,6 +1280,7 @@ def _mix_bgm(final_video, bgm_path, volume, ducking, log_path):
             mixed,
         ],
         log_path=log_path,
+        cancel_check=cancel_check,
     )
     mixed.replace(final_video)
 
@@ -1242,7 +1291,7 @@ def _delivery_size(settings):
     return spec['out_width'], spec['out_height']
 
 
-def hyperframes(output, scenes, title, settings=None):
+def hyperframes(output, scenes, title, settings=None, *, target=None, cancel_check=None):
     settings = settings or {}
     language = settings.get('language', 'tr')
     caption_style = settings.get('caption_style', 'shorts')
@@ -1301,7 +1350,7 @@ def hyperframes(output, scenes, title, settings=None):
     </style></head><body><main id="film" data-composition-id="film" data-start="0" data-duration="{clock}" data-width="{out_w}" data-height="{out_h}" data-fps="24">{''.join(clips)}</main>
     <script>window.__timelines={{film:gsap.timeline({{paused:true}})}};{fade_script}</script></body></html>'''
     (output / 'index.html').write_text(page, encoding='utf-8')
-    final = output / 'final.mp4'
+    final = target or output / 'final.mp4'
     providers.run(
         [
             'node', providers.hyperframes_cli(), 'render', '--quality', 'delivery',
@@ -1310,11 +1359,12 @@ def hyperframes(output, scenes, title, settings=None):
         cwd=output,
         timeout=1800,
         log_path=output / 'render.log',
+        cancel_check=cancel_check,
     )
     return final
 
 
-def ffmpeg(output, scenes, settings=None):
+def ffmpeg(output, scenes, settings=None, *, target=None, cancel_check=None):
     settings = settings or {}
     out_w, out_h = _delivery_size(settings)
     caption_style = settings.get('caption_style', 'shorts')
@@ -1337,11 +1387,12 @@ def ffmpeg(output, scenes, settings=None):
                 '-c:a', 'aac', '-ar', '48000', part,
             ],
             log_path=output / 'render.log',
+            cancel_check=cancel_check,
         )
         parts.append(f"file '{part.name}'")
         part_paths.append((part, float(row['duration'])))
     (output / 'concat.txt').write_text('\n'.join(parts), encoding='utf-8')
-    final = output / 'final.mp4'
+    final = target or output / 'final.mp4'
 
     sub_styles = {
         'shorts': (
@@ -1398,6 +1449,7 @@ def ffmpeg(output, scenes, settings=None):
             ],
             cwd=output,
             log_path=output / 'render.log',
+            cancel_check=cancel_check,
         )
     else:
         cmd = ['ffmpeg', '-y', '-f', 'concat', '-safe', '0', '-i', 'concat.txt']
@@ -1407,5 +1459,5 @@ def ffmpeg(output, scenes, settings=None):
             '-af', 'loudnorm=I=-16:TP=-1.5:LRA=7', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'fast',
             '-crf', '19', '-c:a', 'aac', '-movflags', '+faststart', final,
         ])
-        providers.run(cmd, cwd=output, log_path=output / 'render.log')
+        providers.run(cmd, cwd=output, log_path=output / 'render.log', cancel_check=cancel_check)
     return final

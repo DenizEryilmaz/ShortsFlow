@@ -4,13 +4,12 @@
 
 ### Resource-Aware Multimodal AI Orchestration & Local-First Video Studio
 
-Turn a story idea into multi-episode animated shorts, explainers, or hybrid multi-scene series with consistent characters & locations, multi-speaker studio voices, 1-to-1 voice-synced subtitles (or pure subtitle-free cinema), auto-ducking music, and publish-ready exports — **running 100% locally on an 8 GB VRAM GPU (or GPU-free in Demo Mode)**.
+Turn a story idea into animated shorts and episodic explainers with consistent characters, local narration, synchronized subtitles, and video export. Use Demo Mode to explore the full workflow without a GPU.
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-f59e0b.svg)](./LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776ab.svg?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![React](https://img.shields.io/badge/React-18-61dafb.svg?logo=react&logoColor=111)](https://react.dev/)
-[![GPU](https://img.shields.io/badge/VRAM-8_GB_Ready-22c55e.svg?logo=nvidia&logoColor=white)](#hardware--quality-profiles)
 [![CI](https://github.com/DenizEryilmaz/ShortsFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/DenizEryilmaz/ShortsFlow/actions/workflows/ci.yml)
 
 [Features](#key-features) •
@@ -73,10 +72,7 @@ Browse all completed episodes by series or aspect ratio (`9:16`, `16:9`, `16:9-4
 - **5-Step Creation Wizard:** Guided flow from story idea → interactive style previews → AI cast & location proposals → format & duration presets (`35s Shorts`, `5m Short`, `30m / 40m 480p Series`) → live time & disk estimates.
 
 ### 3-Phase Batch-by-Stage GPU Pipeline & Hybrid Shot Engine
-- **Zero VRAM Thrashing:** Episodes execute in 3 clean phases:
-  1. **Phase 1 (Audio & Prompts):** Synthesize all scene voices (auto-extending shot duration cleanly if spoken audio runs longer than planned) and translate visual prompts in a single LLM pass.
-  2. **Phase 2 (Hot-VRAM Keyframes):** Generate all keyframes back-to-back while FLUX.2 stays warm in VRAM — automatically skipping end-frame generation on `camera` and `dialogue` shots to cut keyframe time nearly in half.
-  3. **Phase 3 (Engine-Grouped Clips):** Group clip rendering by backend (`still-motion → lipsync → ltxv-distilled → freevideo-h3`) while preserving exact scene timeline order, unloading VRAM cleanly only on engine boundaries.
+- **Stage batching:** The default GPUFlow policy groups ready tasks by stage and engine. Voice synthesis and prompt preparation are separate tasks, and clip assembly follows the original scene order. Model residency and available VRAM depend on the engine and hardware.
 - **Per-Shot Hybrid Engine & Scene-Block Expander:** Assign `auto`, `dialogue` (external lip-sync CLI), `action` (LTX-Video 480p), `camera` (8-direction zero-VRAM FFmpeg cinema motion), or `hero` (MiniMax H3) per shot, and expand dramatic beats into 4–12 continuous 5s shots via `POST /api/studio/projects/{id}/expand-block` (up to 45 min / 600 shots per episode).
 
 ### Visual Consistency & Multi-Speaker Studio Audio
@@ -114,7 +110,7 @@ flowchart LR
 
 ## Hardware & Quality Profiles
 
-ShortsFlow is **Bring Your Own Models (BYOM)** — no model weights are bundled in this repository. It is engineered and tested on consumer GPUs with **8 GB VRAM and 16 GB system RAM** (benchmarked on **NVIDIA GeForce RTX 5060**), automatically releasing VRAM between LLM, image, lip-sync, and video stages.
+ShortsFlow uses separately installed models. A short FLUX.2 + Piper + FFmpeg workload ran on an NVIDIA GeForce RTX 5060 with 8 GB VRAM. Model, resolution, video backend, and available memory affect which settings fit. See the [real GPU benchmark](./benchmarks/reports/rtx-5060-smoke.md).
 
 | Quality Profile | Image Model | Video Model | Est. Speed *(8 GB VRAM)* | Best For |
 |---|---|---|---|---|
@@ -180,8 +176,9 @@ Edit `.env` to match your local installations:
 | `STUDIO_FREEVIDEO_BASE_STEPS` | `6` | Base denoising steps for FreeVideo H3 (`4..16`) |
 | `STUDIO_PIPER_BIN` | `piper` | Optional path to external Piper TTS CLI executable |
 | `STUDIO_LIPSYNC_CMD` | *(empty)* | Optional external lip-sync CLI template with `{image} {audio} {output} {width} {height} {duration}` placeholders; gracefully falls back to subtle portrait motion when unset or when no face is detected |
-| `STUDIO_LIPSYNC_URL` | `http://127.0.0.1:8192` | Optional warm-memory lip-sync HTTP server URL; ShortsFlow calls `POST /unload` before ComfyUI/FreeVideo to free VRAM cleanly |
-| `STUDIO_SCHEDULER_POLICY` | `stage_batching` | Real **[GPUFlow](https://github.com/DenizEryilmaz/GPUFlow) v0.2.0** scheduler policy (`stage_batching`, `sequential`, or `resource_aware`) driving episode renders |
+| `STUDIO_LIPSYNC_URL` | `http://127.0.0.1:8192` | Optional warm-memory lip-sync server URL |
+| `STUDIO_COMFY_MANAGE_MEMORY` | `0` | Set to `1` for a dedicated ComfyUI instance to enable model cleanup |
+| `STUDIO_SCHEDULER_POLICY` | `stage_batching` | [GPUFlow](https://github.com/DenizEryilmaz/GPUFlow) scheduler policy (`stage_batching`, `sequential`, or `resource_aware`) |
 
 ### 3. Build Frontend & Launch (or Try GPU-Free Demo Mode!)
 
@@ -209,7 +206,7 @@ Open **[http://127.0.0.1:8010](http://127.0.0.1:8010)** in your browser.
 ### 4. Development Mode, Tests & Comparative Benchmarks
 
 ```bash
-# Run backend test suite (43 unit, P0 correctness, GPUFlow integration & GPU-free E2E tests)
+# Run backend tests with ffmpeg and ffprobe on PATH
 pytest -v
 
 # Run reproducible stateful-VRAM mock scheduler benchmark (sequential vs stage_batching vs resource_aware)
@@ -251,7 +248,7 @@ ShortsFlow/
 │   ├── schema.py               # Pydantic v2 models (Series, Project, Scene, Character)
 │   ├── store.py                # SQLite WAL store, CAS finalizer, crash-loop guard & queue
 │   ├── worker.py               # Detached background GPU job runner
-│   ├── orchestrator.py         # Real GPUFlow v0.2.0 TaskGraph builder & ShortsFlow engine adapter
+│   ├── orchestrator.py         # GPUFlow task graph and ShortsFlow engine adapter
 │   ├── metrics.py              # ShortsFlow SQLite + GPUFlow Prometheus metrics exporter
 │   ├── pipeline.py             # GPUFlow-backed episode pipeline, hybrid shots, subtitles, BGM & FFmpeg render
 │   ├── providers.py            # ComfyUI, FreeVideo, Lip-Sync CLI, FFmpeg & VRAM lifecycle adapters
@@ -267,7 +264,7 @@ ShortsFlow/
 │       ├── pages/              # Home, SeriesList, SeriesHub, EpisodeWorkspace,
 │       │                       # Wizard, Library, Assets, System
 │       └── styles/studio.css   # Unified dark-studio design system
-├── tests/                      # Automated backend test suite (43 pytest tests)
+├── tests/                      # Backend, integration, and GPU-free demo tests
 ├── docs/screenshots/           # README preview screenshots
 ├── .env.example                # Environment configuration template
 ├── requirements.txt            # Core Apache/MIT/BSD Python dependencies
@@ -307,7 +304,7 @@ This repository **does not include or redistribute** any third-party engines, AI
 - [x] 3-phase batch-by-stage GPU pipeline & hybrid per-shot engine (`dialogue / action / camera / hero`)
 - [x] External lip-sync CLI & warm-server VRAM handoff (`Ditto / MuseTalk / LivePortrait`)
 - [x] Subtitle-free cinema mode (`caption_style: "none"`) & automatic shot-duration expansion
-- [x] Real **[GPUFlow v0.2.0](https://github.com/DenizEryilmaz/GPUFlow)** DAG orchestration & GPU-free Docker Compose Demo profile (`docker compose --profile demo up --build`)
+- [x] [GPUFlow](https://github.com/DenizEryilmaz/GPUFlow) DAG orchestration and a GPU-free Docker Compose demo profile
 - [ ] Full English / Turkish UI locale switcher (currently UI defaults to Turkish with multilingual content output)
 - [ ] Optional cloud video API adapters (for users who want photorealistic long-form drama beyond 8 GB local VRAM)
 - [ ] Optional NVIDIA GPU passthrough profile in Docker Compose for Linux GPU hosts

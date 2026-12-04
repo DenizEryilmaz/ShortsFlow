@@ -29,12 +29,16 @@ from gpuflow import (  # noqa: F401
     ResourceManager,
     ResourceSnapshot,
     ResourceSpec,
+    ResourceUnavailableError,
     SchedulerDecision,
     SchedulerPolicy,
     SequentialPolicy,
     StageBatchingPolicy,
     StageCheckpointStore,
     StatefulFakeProbe,
+    TaskCancelledError,
+    TaskFailure,
+    TaskFailureKind,
     TaskGraph,
     TaskResult,
     TaskSpec,
@@ -47,4 +51,4 @@ from gpuflow import (  # noqa: F401
     task_manifest_sha,
 )
 
-from ..metrics import GLOBAL_METRICS_SINK, RuntimeMetricsSink, render_prometheus_metrics  # noqa: F401
+from ..metrics import GLOBAL_METRICS_SINK, RuntimeMetricsSink, SQLiteMetricsSink, render_prometheus_metrics  # noqa: F401

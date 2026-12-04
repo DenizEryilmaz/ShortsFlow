@@ -4,7 +4,8 @@
 ShortsFlow is designed as a **single-user, local-first desktop studio** bound to loopback (`127.0.0.1:8010`) by default.
 
 - **No Built-In Authentication:** The `owner='local'` field in SQLite provides logical scoping for tests and future extension, **not** multi-user authentication or authorization.
-- **Loopback Guard:** Binding to a non-loopback address (`STUDIO_HOST=0.0.0.0` or LAN IP) is rejected at startup unless `STUDIO_ALLOW_REMOTE=1` is explicitly set. Never expose ShortsFlow directly to the public internet without an authenticating reverse proxy.
+- **Loopback guard.** Local mode checks both the peer address and HTTP Host on every request. The CLI also checks the configured bind address. The Docker demo opts into container-network access and publishes its port on host loopback.
+- **Browser writes.** Requests with an `Origin` must use the app's own origin or a configured local Vite origin. Remote deployments require a trusted network or an authenticating reverse proxy.
 
 ## Input, Path & Subprocess Controls
 - **Path Traversal Prevention:** All asset reads (`/api/studio/assets/{id}`), job file downloads (`/api/studio/jobs/{id}/files/{path}`), and `.zip` exports resolve canonical paths and assert `path.is_relative_to(base_dir)` before serving.

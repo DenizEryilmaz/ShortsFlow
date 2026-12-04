@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from studio.app import create_app
 from studio.pipeline import build_character_prompt, cached_stage, resolve_prompt
@@ -226,7 +227,7 @@ def test_staged_scene_production_and_full_mode(client, monkeypatch):
     monkeypatch.setattr(
         pipeline.providers,
         'generate_image',
-        lambda prompt, neg, out, settings, refs=(), **_kw: out.write_bytes(b'\x89PNG\r\n\x1a\nfake'),
+        lambda prompt, neg, out, settings, refs=(), **_kw: Image.new('RGB', (16, 16)).save(out),
     )
     claimed = store.claim()
     result = pipeline.execute(store, claimed)
