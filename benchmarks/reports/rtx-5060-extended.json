@@ -1,0 +1,1010 @@
+{
+  "status": "completed_and_delivery_verified",
+  "source_revision": "bc8cd21",
+  "gpu": "NVIDIA GeForce RTX 5060",
+  "device_total_mib": 8151,
+  "torch_comfy": "2.11.0+cu130",
+  "comfyui": "0.45.0",
+  "comfy_flags": [
+    "--lowvram",
+    "--disable-pinned-memory",
+    "--cache-none"
+  ],
+  "policy": "resource_aware",
+  "workload": "four five-second scenes; two CPU camera moves and two LTX-Video action clips",
+  "workflows": {
+    "scene-01-first.flux2.workflow.json": [
+      [
+        832,
+        480
+      ]
+    ],
+    "scene-02-first.flux2.workflow.json": [
+      [
+        832,
+        480
+      ]
+    ],
+    "scene-02-raw.ltxv.workflow.json": [
+      [
+        832,
+        480
+      ]
+    ],
+    "scene-03-first.flux2.workflow.json": [
+      [
+        832,
+        480
+      ]
+    ],
+    "scene-04-first.flux2.workflow.json": [
+      [
+        832,
+        480
+      ]
+    ],
+    "scene-04-raw.ltxv.workflow.json": [
+      [
+        832,
+        480
+      ]
+    ]
+  },
+  "completed_tasks": 16,
+  "clip_engines_in_timeline_order": [
+    "still-motion",
+    "ltxv-distilled",
+    "still-motion",
+    "ltxv-distilled"
+  ],
+  "scheduler_elapsed_sec": 145.422,
+  "last_utilization_sample_elapsed_sec": 169.313,
+  "initial_device_used_mib": 2158,
+  "sampled_peak_device_used_mib": 7543,
+  "delivery": {
+    "width": 1920,
+    "height": 1080,
+    "duration_sec": 20.070667,
+    "audio_stream": true,
+    "narration_verified": true,
+    "sha256": "0630255efd9dc66da1c2defc0687b19eca66398c6e5a20c11127eee24c4a69cf"
+  },
+  "gpu_samples": [
+    {
+      "elapsed_sec": 0,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2158
+    },
+    {
+      "elapsed_sec": 1.016,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2158
+    },
+    {
+      "elapsed_sec": 2.219,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2166
+    },
+    {
+      "elapsed_sec": 3.281,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2168
+    },
+    {
+      "elapsed_sec": 4.344,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2167
+    },
+    {
+      "elapsed_sec": 5.406,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2162
+    },
+    {
+      "elapsed_sec": 6.469,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2160
+    },
+    {
+      "elapsed_sec": 7.547,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2159
+    },
+    {
+      "elapsed_sec": 8.609,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2165
+    },
+    {
+      "elapsed_sec": 9.688,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2096
+    },
+    {
+      "elapsed_sec": 10.813,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2148
+    },
+    {
+      "elapsed_sec": 11.906,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2148
+    },
+    {
+      "elapsed_sec": 12.969,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2169
+    },
+    {
+      "elapsed_sec": 14.031,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2157
+    },
+    {
+      "elapsed_sec": 15.094,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2176
+    },
+    {
+      "elapsed_sec": 16.172,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2187
+    },
+    {
+      "elapsed_sec": 17.234,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2172
+    },
+    {
+      "elapsed_sec": 18.313,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2172
+    },
+    {
+      "elapsed_sec": 19.375,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2172
+    },
+    {
+      "elapsed_sec": 20.438,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2173
+    },
+    {
+      "elapsed_sec": 21.5,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2237
+    },
+    {
+      "elapsed_sec": 22.563,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 3027
+    },
+    {
+      "elapsed_sec": 23.641,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 3648
+    },
+    {
+      "elapsed_sec": 24.75,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4670
+    },
+    {
+      "elapsed_sec": 25.859,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 5470
+    },
+    {
+      "elapsed_sec": 26.984,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6140
+    },
+    {
+      "elapsed_sec": 28.094,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 5948
+    },
+    {
+      "elapsed_sec": 29.156,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6526
+    },
+    {
+      "elapsed_sec": 30.234,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6526
+    },
+    {
+      "elapsed_sec": 31.297,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7262
+    },
+    {
+      "elapsed_sec": 32.375,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7496
+    },
+    {
+      "elapsed_sec": 33.5,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7275
+    },
+    {
+      "elapsed_sec": 34.578,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7248
+    },
+    {
+      "elapsed_sec": 35.719,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6933
+    },
+    {
+      "elapsed_sec": 36.781,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2935
+    },
+    {
+      "elapsed_sec": 37.844,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2263
+    },
+    {
+      "elapsed_sec": 38.906,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2263
+    },
+    {
+      "elapsed_sec": 39.969,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2263
+    },
+    {
+      "elapsed_sec": 41.031,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2278
+    },
+    {
+      "elapsed_sec": 42.094,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2270
+    },
+    {
+      "elapsed_sec": 43.156,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 3038
+    },
+    {
+      "elapsed_sec": 44.234,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4282
+    },
+    {
+      "elapsed_sec": 45.297,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 5125
+    },
+    {
+      "elapsed_sec": 46.406,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 5893
+    },
+    {
+      "elapsed_sec": 47.484,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 5954
+    },
+    {
+      "elapsed_sec": 48.563,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7224
+    },
+    {
+      "elapsed_sec": 49.625,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7399
+    },
+    {
+      "elapsed_sec": 50.719,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7394
+    },
+    {
+      "elapsed_sec": 51.828,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7267
+    },
+    {
+      "elapsed_sec": 52.891,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2887
+    },
+    {
+      "elapsed_sec": 53.953,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2247
+    },
+    {
+      "elapsed_sec": 55.047,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 3559
+    },
+    {
+      "elapsed_sec": 56.125,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4839
+    },
+    {
+      "elapsed_sec": 57.281,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 5695
+    },
+    {
+      "elapsed_sec": 58.516,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6089
+    },
+    {
+      "elapsed_sec": 59.609,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6766
+    },
+    {
+      "elapsed_sec": 60.703,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7406
+    },
+    {
+      "elapsed_sec": 61.797,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7342
+    },
+    {
+      "elapsed_sec": 62.859,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7214
+    },
+    {
+      "elapsed_sec": 63.953,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7022
+    },
+    {
+      "elapsed_sec": 65.031,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2255
+    },
+    {
+      "elapsed_sec": 66.094,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 3023
+    },
+    {
+      "elapsed_sec": 67.188,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4367
+    },
+    {
+      "elapsed_sec": 68.266,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 5231
+    },
+    {
+      "elapsed_sec": 69.344,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6031
+    },
+    {
+      "elapsed_sec": 70.422,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6223
+    },
+    {
+      "elapsed_sec": 71.516,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7518
+    },
+    {
+      "elapsed_sec": 72.625,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7326
+    },
+    {
+      "elapsed_sec": 73.734,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7360
+    },
+    {
+      "elapsed_sec": 74.828,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7169
+    },
+    {
+      "elapsed_sec": 75.891,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2759
+    },
+    {
+      "elapsed_sec": 76.938,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2251
+    },
+    {
+      "elapsed_sec": 78.031,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2251
+    },
+    {
+      "elapsed_sec": 79.094,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2235
+    },
+    {
+      "elapsed_sec": 80.156,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2235
+    },
+    {
+      "elapsed_sec": 81.219,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2235
+    },
+    {
+      "elapsed_sec": 82.266,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2235
+    },
+    {
+      "elapsed_sec": 83.422,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2235
+    },
+    {
+      "elapsed_sec": 84.922,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2231
+    },
+    {
+      "elapsed_sec": 85.969,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2231
+    },
+    {
+      "elapsed_sec": 87.047,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2231
+    },
+    {
+      "elapsed_sec": 88.109,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2615
+    },
+    {
+      "elapsed_sec": 89.172,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4023
+    },
+    {
+      "elapsed_sec": 90.234,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 5239
+    },
+    {
+      "elapsed_sec": 91.313,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6423
+    },
+    {
+      "elapsed_sec": 92.391,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6903
+    },
+    {
+      "elapsed_sec": 93.453,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7351
+    },
+    {
+      "elapsed_sec": 94.516,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7129
+    },
+    {
+      "elapsed_sec": 95.578,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7129
+    },
+    {
+      "elapsed_sec": 96.656,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7353
+    },
+    {
+      "elapsed_sec": 97.734,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7385
+    },
+    {
+      "elapsed_sec": 98.813,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7129
+    },
+    {
+      "elapsed_sec": 99.891,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7161
+    },
+    {
+      "elapsed_sec": 100.953,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7097
+    },
+    {
+      "elapsed_sec": 102.016,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7097
+    },
+    {
+      "elapsed_sec": 103.078,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7097
+    },
+    {
+      "elapsed_sec": 104.141,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7097
+    },
+    {
+      "elapsed_sec": 105.219,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7097
+    },
+    {
+      "elapsed_sec": 106.281,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7353
+    },
+    {
+      "elapsed_sec": 107.359,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7543
+    },
+    {
+      "elapsed_sec": 108.453,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7127
+    },
+    {
+      "elapsed_sec": 109.531,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7179
+    },
+    {
+      "elapsed_sec": 110.656,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4516
+    },
+    {
+      "elapsed_sec": 111.75,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4514
+    },
+    {
+      "elapsed_sec": 112.828,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4513
+    },
+    {
+      "elapsed_sec": 113.891,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4417
+    },
+    {
+      "elapsed_sec": 114.953,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2017
+    },
+    {
+      "elapsed_sec": 116.031,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2017
+    },
+    {
+      "elapsed_sec": 117.094,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2031
+    },
+    {
+      "elapsed_sec": 118.172,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2031
+    },
+    {
+      "elapsed_sec": 119.391,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2031
+    },
+    {
+      "elapsed_sec": 120.469,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 2831
+    },
+    {
+      "elapsed_sec": 121.531,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4335
+    },
+    {
+      "elapsed_sec": 122.625,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 5647
+    },
+    {
+      "elapsed_sec": 123.703,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6991
+    },
+    {
+      "elapsed_sec": 124.781,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7510
+    },
+    {
+      "elapsed_sec": 125.859,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7333
+    },
+    {
+      "elapsed_sec": 126.922,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7173
+    },
+    {
+      "elapsed_sec": 128.0,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7165
+    },
+    {
+      "elapsed_sec": 129.063,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7101
+    },
+    {
+      "elapsed_sec": 130.125,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7101
+    },
+    {
+      "elapsed_sec": 131.188,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6653
+    },
+    {
+      "elapsed_sec": 132.25,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6653
+    },
+    {
+      "elapsed_sec": 133.313,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6653
+    },
+    {
+      "elapsed_sec": 134.375,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 6653
+    },
+    {
+      "elapsed_sec": 135.438,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7525
+    },
+    {
+      "elapsed_sec": 136.609,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7478
+    },
+    {
+      "elapsed_sec": 137.703,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 7510
+    },
+    {
+      "elapsed_sec": 138.781,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4598
+    },
+    {
+      "elapsed_sec": 139.906,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4582
+    },
+    {
+      "elapsed_sec": 141.031,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4582
+    },
+    {
+      "elapsed_sec": 142.125,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 4598
+    },
+    {
+      "elapsed_sec": 143.203,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1883
+    },
+    {
+      "elapsed_sec": 144.281,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1889
+    },
+    {
+      "elapsed_sec": 145.344,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1886
+    },
+    {
+      "elapsed_sec": 146.406,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1897
+    },
+    {
+      "elapsed_sec": 147.766,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1897
+    },
+    {
+      "elapsed_sec": 148.813,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1881
+    },
+    {
+      "elapsed_sec": 149.891,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1881
+    },
+    {
+      "elapsed_sec": 150.984,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1892
+    },
+    {
+      "elapsed_sec": 152.234,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1899
+    },
+    {
+      "elapsed_sec": 153.297,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1887
+    },
+    {
+      "elapsed_sec": 154.359,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1902
+    },
+    {
+      "elapsed_sec": 155.516,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1884
+    },
+    {
+      "elapsed_sec": 156.594,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1884
+    },
+    {
+      "elapsed_sec": 157.766,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1884
+    },
+    {
+      "elapsed_sec": 158.891,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1884
+    },
+    {
+      "elapsed_sec": 159.953,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1813
+    },
+    {
+      "elapsed_sec": 161.031,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1800
+    },
+    {
+      "elapsed_sec": 162.141,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1816
+    },
+    {
+      "elapsed_sec": 163.547,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1816
+    },
+    {
+      "elapsed_sec": 164.703,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1815
+    },
+    {
+      "elapsed_sec": 165.813,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1815
+    },
+    {
+      "elapsed_sec": 167.0,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1944
+    },
+    {
+      "elapsed_sec": 168.125,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1944
+    },
+    {
+      "elapsed_sec": 169.313,
+      "gpu": "NVIDIA GeForce RTX 5060",
+      "total_mib": 8151,
+      "used_mib": 1944
+    }
+  ]
+}

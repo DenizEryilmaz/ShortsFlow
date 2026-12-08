@@ -1,5 +1,7 @@
 # RTX 5060 render smoke test
 
+The [extended render measurement](./rtx-5060-extended.md) covers a separate four-scene hybrid timeline with 832 × 480 generation and a 1080p export.
+
 Measured on Windows with Python 3.11.15, an NVIDIA GeForce RTX 5060 (8,151 MiB), and the local hardening work based on ShortsFlow `382a393` and GPUFlow `229a313`. The isolated ComfyUI instance used CUDA PyTorch 2.11.0 with its node cache disabled. The workload used FLUX.2 Klein 4B, Piper `en_US-lessac-medium`, and FFmpeg. Each run rendered two 256 × 256 scenes with seed 743 and a separate job store.
 
 | Policy | Render time, run 1 | Render time, run 2 | Sampled device VRAM, run 1 | Sampled device VRAM, run 2 |
